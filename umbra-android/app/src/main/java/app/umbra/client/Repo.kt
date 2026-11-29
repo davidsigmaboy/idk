@@ -85,14 +85,17 @@ class Repo(private val prefs: Prefs) {
 
     /** Marks the chat read — skipped completely in ghost mode. */
     suspend fun markRead(chatId: Long, messageIds: LongArray) {
-        if (prefs.ghostMode || messageIds.isEmpty()) return
+    if (prefs.ghostMode || messageIds.isEmpty()) return
+    try {
         Td.call(TdApi.ViewMessages().apply {
             this.chatId = chatId
             this.messageIds = messageIds
             forceRead = true
         })
+    } catch (_: Exception) {
+        // не роняем приложение из-за ошибки пометки прочитанным
     }
-
+    }
     /** Applies text features and the optional delay. [cancelled] is polled during the delay. */
     suspend fun send(chatId: Long, raw: String, cancelled: () -> Boolean) {
         var text = TextTools.apply(raw, prefs)
