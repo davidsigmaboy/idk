@@ -101,7 +101,7 @@ object Tg {
         else SimpleDateFormat("dd.MM", Locale.getDefault()).format(d)
     }
 
-    private val bitmaps = HashMap<Int, Bitmap>()
+    private val bitmaps = java.util.concurrent.ConcurrentHashMap<Int, Bitmap>()
 
     suspend fun loadAvatar(fileId: Int): Bitmap? {
         if (fileId == 0) return null
