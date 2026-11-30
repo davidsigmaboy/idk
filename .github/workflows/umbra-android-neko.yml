@@ -2,6 +2,11 @@ name: Umbra Android (Nekogram interface)
 
 on:
   workflow_dispatch:   # manual only
+    inputs:
+      features:
+        description: "Apply Umbra features (set to false to test the plain Nekogram base)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -49,6 +54,7 @@ jobs:
           STOREPASS: 8d97ee1aef2c9ae3094aa51ffc334069
         run: python3 scripts/neko_brand.py nekogram "$TG_API_ID" "$TG_API_HASH" "$RUNNER_TEMP/umbra.jks" "$STOREPASS" "$((2000 + GITHUB_RUN_NUMBER))"
       - name: Umbra features
+        if: ${{ inputs.features }}
         run: python3 scripts/neko_features.py nekogram
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
