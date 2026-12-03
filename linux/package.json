@@ -4,6 +4,7 @@
   "description": "Umbra: Telegram client (Telegram Web K inside a desktop window)",
   "main": "main.js",
   "author": "Umbra",
+  "homepage": "https://github.com/davidsigmaboy/idk",
   "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "dist": "electron-builder --linux AppImage deb"
