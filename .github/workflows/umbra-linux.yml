@@ -1,0 +1,87 @@
+name: Umbra Linux (AppImage and deb)
+
+on:
+  workflow_dispatch:   # manual only
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      TWEB_SHA: 2e4bbb52b6aec5e95ee32e5c2882c1f05de32200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+
+      - name: Fetch the web client (tweb)
+        run: |
+          git clone --filter=blob:none https://github.com/morethanwords/tweb.git tweb
+          git -C tweb checkout "$TWEB_SHA"
+
+      - name: Build the web client with placeholder API keys
+        working-directory: tweb
+        env:
+          VITE_API_ID: "90000001"
+          VITE_API_HASH: "umbra00000000000000000000000000x"
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec vite build
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("dist/index.html")
+          s = p.read_text()
+          p.write_text(s.replace("<title>Telegram Web</title>", "<title>Umbra</title>"))
+          PY
+          test -n "$(grep -rl 90000001 dist)" && test -n "$(grep -rl umbra00000000000000000000000000x dist)"
+
+      - name: Package the desktop app
+        run: |
+          cp -r tweb/dist linux/web
+          pip install --break-system-packages pillow || pip install pillow
+          python3 - <<'PY'
+          from PIL import Image
+          im = Image.open("branding/icon.jpg").convert("RGB")
+          side = max(im.size)
+          sq = Image.new("RGB", (side, side), (255, 255, 255))
+          sq.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
+          sq.resize((512, 512), Image.LANCZOS).save("linux/icon.png")
+          PY
+          cd linux
+          npm install --no-audit --no-fund
+          npx electron-builder --linux AppImage deb
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Umbra-linux-${{ matrix.arch }}
+          path: |
+            linux/dist/*.AppImage
+            linux/dist/*.deb
+          compression-level: 0
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          pattern: Umbra-linux-*
+          merge-multiple: true
+      - name: Publish a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la files
+          gh release create "linux-${GITHUB_RUN_NUMBER}" files/* --title "Umbra Linux ${GITHUB_RUN_NUMBER}" --notes "Umbra for Linux (x64 and arm64): AppImage and deb. On first start it asks for your own Telegram api_id and api_hash (my.telegram.org). Make the AppImage executable (chmod +x) and run it." --prerelease

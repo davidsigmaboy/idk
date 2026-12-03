@@ -1,0 +1,29 @@
+{
+  "name": "umbra",
+  "version": "1.0.0",
+  "description": "Umbra: Telegram client (Telegram Web K inside a desktop window)",
+  "main": "main.js",
+  "author": "Umbra",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "scripts": {
+    "dist": "electron-builder --linux AppImage deb"
+  },
+  "build": {
+    "appId": "app.umbra.desktop",
+    "productName": "Umbra",
+    "artifactName": "Umbra-linux-${arch}.${ext}",
+    "files": ["main.js", "web/**/*"],
+    "asar": true,
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Network",
+      "icon": "icon.png",
+      "maintainer": "Umbra <umbra@localhost>",
+      "synopsis": "Umbra Telegram client"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}
