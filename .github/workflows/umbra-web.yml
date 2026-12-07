@@ -1,0 +1,76 @@
+name: Umbra Web (site)
+
+on:
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: "Custom domain, e.g. umbratelegram.fun (leave empty until you own it)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    environment: "Random environment"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TWEB_SHA: 2e4bbb52b6aec5e95ee32e5c2882c1f05de32200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Check Telegram API secrets
+        env:
+          TG_API_ID: ${{ secrets.API_ID }}
+          TG_API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          if [ -z "$TG_API_ID" ] || [ -z "$TG_API_HASH" ]; then
+            echo "::error::Add secrets API_ID and API_HASH to the environment"; exit 1
+          fi
+      - name: Fetch the web client (tweb)
+        run: |
+          git clone --filter=blob:none https://github.com/morethanwords/tweb.git tweb
+          git -C tweb checkout "$TWEB_SHA"
+      - name: Build
+        working-directory: tweb
+        env:
+          VITE_API_ID: ${{ secrets.API_ID }}
+          VITE_API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec vite build
+      - name: Add the Umbra layer
+        env:
+          DOMAIN: ${{ inputs.domain }}
+        run: |
+          cp web/umbra.js tweb/dist/umbra.js
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("tweb/dist/index.html")
+          s = p.read_text()
+          s = s.replace("<title>Telegram Web</title>", "<title>Umbra</title>")
+          s = s.replace("</body>", '<script src="/umbra.js" defer></script></body>', 1)
+          assert "umbra.js" in s
+          p.write_text(s)
+          PY
+          cp tweb/dist/index.html tweb/dist/404.html
+          touch tweb/dist/.nojekyll
+          if [ -n "$DOMAIN" ]; then echo "$DOMAIN" > tweb/dist/CNAME; fi
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: tweb/dist }
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - id: dep
+        uses: actions/deploy-pages@v4
