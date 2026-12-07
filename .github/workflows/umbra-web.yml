@@ -59,7 +59,7 @@ jobs:
           p = pathlib.Path("tweb/dist/index.html")
           s = p.read_text()
           s = s.replace("<title>Telegram Web</title>", "<title>Umbra</title>")
-          s = s.replace("</body>", '<script src="/umbra.js" defer></script></body>', 1)
+          s = s.replace("</body>", '<script src="umbra.js" defer></script></body>', 1)
           assert "umbra.js" in s
           p.write_text(s)
           PY
