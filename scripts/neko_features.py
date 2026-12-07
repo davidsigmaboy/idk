@@ -117,6 +117,99 @@ public final class UmbraPoppies {
         refresh();
     }
 
+    /** Size of the falling pictures in percent, 50..200. */
+    public static int sizePercent() {
+        return Math.max(50, Math.min(200, prefs().getInt("poppy_size", 100)));
+    }
+
+    public static void setSizePercent(int v) {
+        prefs().edit().putInt("poppy_size", v).apply();
+    }
+
+    /** Falling speed in percent, 40..250. */
+    public static int speedPercent() {
+        return Math.max(40, Math.min(250, prefs().getInt("poppy_speed", 100)));
+    }
+
+    public static void setSpeedPercent(int v) {
+        prefs().edit().putInt("poppy_speed", v).apply();
+    }
+
+    /** How many pictures are on screen at once, 2..30. */
+    public static int count() {
+        return Math.max(2, Math.min(30, prefs().getInt("poppy_count", 9)));
+    }
+
+    public static void setCount(int v) {
+        prefs().edit().putInt("poppy_count", v).apply();
+    }
+
+    private static java.io.File customFile() {
+        return new java.io.File(ApplicationLoader.applicationContext.getFilesDir(), "umbra_fall.png");
+    }
+
+    public static boolean hasCustom() {
+        return customFile().exists();
+    }
+
+    static Bitmap loadCustom() {
+        try {
+            java.io.File f = customFile();
+            return f.exists() ? android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath()) : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Takes a picture picked from the gallery, shrinks it and keeps it as the falling picture. */
+    public static boolean setCustomImage(android.net.Uri uri) {
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri)) {
+                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
+            }
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 384) {
+                sample *= 2;
+            }
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = sample;
+            Bitmap bmp;
+            try (java.io.InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri)) {
+                bmp = android.graphics.BitmapFactory.decodeStream(in, null, o);
+            }
+            if (bmp == null) {
+                return false;
+            }
+            float k = Math.min(1f, 256f / Math.max(bmp.getWidth(), bmp.getHeight()));
+            if (k < 1f) {
+                bmp = Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(bmp.getWidth() * k)), Math.max(1, Math.round(bmp.getHeight() * k)), true);
+            }
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(customFile())) {
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+            }
+            rebuild();
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static void clearCustom() {
+        customFile().delete();
+        rebuild();
+    }
+
+    /** Drops the view so it is created again with the current picture. */
+    public static void rebuild() {
+        if (view != null && view.getParent() instanceof ViewGroup) {
+            ((ViewGroup) view.getParent()).removeView(view);
+        }
+        view = null;
+        refresh();
+    }
+
     /** Call from the main activity's onResume. */
     public static void attach(Activity activity) {
         current = new WeakReference<>(activity);
@@ -207,7 +300,8 @@ public final class UmbraPoppies {
         PoppyView(Context context) {
             super(context);
             density = context.getResources().getDisplayMetrics().density;
-            poppy = drawPoppy(96);
+            Bitmap custom = loadCustom();
+            poppy = custom != null ? custom : drawPoppy(96);
             boxPaint.setColor(0xEBFFE6EF);
             textPaint.setColor(0xFF9E1A54);
             textPaint.setTextSize(15 * density);
@@ -275,13 +369,13 @@ public final class UmbraPoppies {
                 canvas.drawBitmap(edgeLeft, 0, 0, paint);
                 canvas.drawBitmap(edgeRight, w - edgeRight.getWidth(), 0, paint);
                 untilNext -= dt;
-                if (untilNext <= 0 && flowers.size() < 9) {
+                if (untilNext <= 0 && flowers.size() < count()) {
                     untilNext = 1.0f + random.nextFloat() * 1.2f;
                     Flower f = new Flower();
-                    f.size = (44 + random.nextFloat() * 20) * density;
+                    f.size = (44 + random.nextFloat() * 20) * density * sizePercent() / 100f;
                     f.x = 30 * density + random.nextFloat() * Math.max(1, w - 60 * density);
                     f.y = -40 * density;
-                    f.speed = (55 + random.nextFloat() * 55) * density;
+                    f.speed = (55 + random.nextFloat() * 55) * density * speedPercent() / 100f;
                     f.sway = (12 + random.nextFloat() * 22) * density;
                     f.phase = random.nextFloat() * 6.28f;
                     f.spin = random.nextFloat() * 1.6f - 0.8f;
@@ -394,6 +488,11 @@ edit(settings, "    private final int strokeOnViewsRow = rowId++;\n",
      "    private final int strokeOnViewsRow = rowId++;\n"
      "    private final int umbraPoppiesRow = rowId++;\n"
      "    private final int umbraPoppyOpacityRow = rowId++;\n"
+     "    private final int umbraPickRow = rowId++;\n"
+     "    private final int umbraResetPicRow = rowId++;\n"
+     "    private final int umbraSizeRow = rowId++;\n"
+     "    private final int umbraSpeedRow = rowId++;\n"
+     "    private final int umbraCountRow = rowId++;\n"
      "    private final int umbraKeepKickedRow = rowId++;\n")
 edit(settings, "        items.add(UItem.asShadow(null));\n\n    }\n\n    @Override\n    protected void onItemClick",
      """        items.add(UItem.asShadow(null));
@@ -401,9 +500,25 @@ edit(settings, "        items.add(UItem.asShadow(null));\n\n    }\n\n    @Overri
         items.add(UItem.asHeader("Umbra"));
         items.add(UItem.asCheck(umbraPoppiesRow, "Тема «Маки»", "Розовые маки падают по всему экрану, интерфейс розовеет, по краям цветы. Нажимай на маки: три пойманных собираются в букет").setChecked(app.umbra.UmbraPoppies.isEnabled()));
         items.add(TextSettingsCellFactory.of(umbraPoppyOpacityRow, "Прозрачность маков", app.umbra.UmbraPoppies.opacity() + "%"));
+        items.add(TextSettingsCellFactory.of(umbraPickRow, "Что падает: выбрать из галереи", app.umbra.UmbraPoppies.hasCustom() ? "своя картинка" : "маки"));
+        if (app.umbra.UmbraPoppies.hasCustom()) {
+            items.add(TextSettingsCellFactory.of(umbraResetPicRow, "Вернуть маки", ""));
+        }
+        items.add(TextSettingsCellFactory.of(umbraSizeRow, "Размер", app.umbra.UmbraPoppies.sizePercent() + "%"));
+        items.add(TextSettingsCellFactory.of(umbraSpeedRow, "Скорость", app.umbra.UmbraPoppies.speedPercent() + "%"));
+        items.add(TextSettingsCellFactory.of(umbraCountRow, "Количество", String.valueOf(app.umbra.UmbraPoppies.count())));
         items.add(UItem.asCheck(umbraKeepKickedRow, "Хранить чаты, откуда кикнули", "Чат остаётся в списке с уже сохранёнными сообщениями").setChecked(app.umbra.KeepKicked.enabled()));
         items.add(UItem.asShadow(null));
 
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == 7421 && resultCode == android.app.Activity.RESULT_OK && data != null && data.getData() != null) {
+            app.umbra.UmbraPoppies.setCustomImage(data.getData());
+            listView.adapter.update(true);
+        }
     }
 
     @Override
@@ -428,6 +543,38 @@ edit(settings, "        var id = item.id;\n        if (id == tabletModeRow) {",
             showPopup(labels, selected, item, view, i -> {
                 app.umbra.UmbraPoppies.setOpacity(values[i]);
                 listView.adapter.notifyItemChanged(position, PARTIAL);
+            });
+        } else if (id == umbraPickRow) {
+            android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
+            pick.setType("image/*");
+            startActivityForResult(pick, 7421);
+        } else if (id == umbraResetPicRow) {
+            app.umbra.UmbraPoppies.clearCustom();
+            listView.adapter.update(true);
+        } else if (id == umbraSizeRow || id == umbraSpeedRow || id == umbraCountRow) {
+            final int[] values = id == umbraSizeRow ? new int[]{50, 75, 100, 150, 200}
+                    : id == umbraSpeedRow ? new int[]{40, 70, 100, 150, 250}
+                    : new int[]{2, 5, 9, 15, 30};
+            final int cur = id == umbraSizeRow ? app.umbra.UmbraPoppies.sizePercent()
+                    : id == umbraSpeedRow ? app.umbra.UmbraPoppies.speedPercent() : app.umbra.UmbraPoppies.count();
+            ArrayList<String> labels = new ArrayList<>();
+            int selected = 0;
+            for (int i = 0; i < values.length; i++) {
+                labels.add(id == umbraCountRow ? String.valueOf(values[i]) : values[i] + "%");
+                if (values[i] == cur) {
+                    selected = i;
+                }
+            }
+            final int rowId2 = id;
+            showPopup(labels, selected, item, view, i -> {
+                if (rowId2 == umbraSizeRow) {
+                    app.umbra.UmbraPoppies.setSizePercent(values[i]);
+                } else if (rowId2 == umbraSpeedRow) {
+                    app.umbra.UmbraPoppies.setSpeedPercent(values[i]);
+                } else {
+                    app.umbra.UmbraPoppies.setCount(values[i]);
+                }
+                listView.adapter.update(true);
             });
         } else if (id == umbraKeepKickedRow) {
             app.umbra.KeepKicked.setEnabled(!app.umbra.KeepKicked.enabled());
