@@ -22,6 +22,10 @@ jobs:
       TWEB_SHA: 2e4bbb52b6aec5e95ee32e5c2882c1f05de32200
     steps:
       - uses: actions/checkout@v4
+      - name: Enable GitHub Pages (needs the repo token to be allowed; otherwise turn it on by hand)
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+        with: { enablement: true }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - name: Check Telegram API secrets
