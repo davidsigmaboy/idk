@@ -296,6 +296,9 @@
     fab.onclick = function () { var open = panel.style.display === 'none'; panel.style.display = open ? '' : 'none'; if (open) renderPanel(); };
     document.body.appendChild(panel); document.body.appendChild(fab);
   }
-  function boot() { ui(); applyAll(); }
+  function keepStorage() {
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
+  }
+  function boot() { keepStorage(); ui(); applyAll(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
