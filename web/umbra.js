@@ -10,10 +10,26 @@
   };
   var cfg = load();
   function load() {
-    try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return Object.assign({}, DEF); }
+    var stored = null;
+    try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* storage blocked */ }
+    return Object.assign({}, DEF, stored || readCookie() || {});
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { toast('Не хватило места в браузере, удали пару картинок'); }
+    mirrorCookie();
+  }
+  /* Small copy of the look settings (never pictures or Telegram data) in a long-lived cookie, as a second place to keep them. */
+  function mirrorCookie() {
+    try {
+      var c = Object.assign({}, cfg); delete c.pics; delete c.sel;
+      document.cookie = 'umbra_cfg=' + encodeURIComponent(JSON.stringify(c)) + ';max-age=31536000;path=/;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
+    } catch (e) { /* cookies blocked */ }
+  }
+  function readCookie() {
+    try {
+      var m = /(?:^|; )umbra_cfg=([^;]*)/.exec(document.cookie);
+      return m ? JSON.parse(decodeURIComponent(m[1])) : null;
+    } catch (e) { return null; }
   }
 
   /* ---------- built-in sprites ---------- */
@@ -72,7 +88,7 @@
       }, 64);
     }
   };
-  var MODES = [['poppies', 'Маки'], ['snow', 'Снег'], ['rain', 'Дождь'], ['bubbles', 'Пузыри'], ['hearts', 'Сердечки'], ['stars', 'Звёзды'], ['custom', 'Мои картинки']];
+  var MODES = [['poppies', 'Маки'], ['snow', 'Снег'], ['rain', 'Дождь'], ['lightning', 'Молния'], ['bubbles', 'Пузыри'], ['hearts', 'Сердечки'], ['stars', 'Звёзды'], ['custom', 'Мои картинки']];
   var builtin = {};
   function builtinSprite(m) { return builtin[m] || (builtin[m] = SPR[m]()); }
 
@@ -84,6 +100,7 @@
     return im.complete && im.naturalWidth ? im : null;
   }
   function currentSprites() {
+    if (cfg.mode === 'lightning') return [builtinSprite('rain')];
     if (cfg.mode !== 'custom') return [builtinSprite(cfg.mode)];
     var out = [], sel = cfg.sel.length ? cfg.sel : cfg.pics.map(function (_, i) { return i; });
     sel.forEach(function (i) { var im = picImage(i); if (im) out.push(im); });
@@ -116,7 +133,7 @@
     while (items.length < cfg.count) items.push(spawn(true));
     if (items.length > cfg.count) items.length = cfg.count;
     var vy = 30 + cfg.speed * 3.2, sway = cfg.sway * .9, spin = cfg.spin / 40;
-    var rain = cfg.mode === 'rain';
+    var rain = cfg.mode === 'rain' || cfg.mode === 'lightning';
     ctx.globalAlpha = cfg.opacity / 100;
     if (cfg.blur) ctx.filter = 'blur(' + cfg.blur / 10 + 'px)'; else ctx.filter = 'none';
     for (var i = 0; i < items.length; i++) {
@@ -129,6 +146,24 @@
       ctx.save(); ctx.translate(o.x, o.y); if (!rain) ctx.rotate(o.rot); ctx.drawImage(s, -dw / 2, -dh / 2, dw, dh); ctx.restore();
     }
     ctx.globalAlpha = 1; ctx.filter = 'none';
+    if (cfg.mode === 'lightning') storm(dt);
+  }
+  var nextBolt = 3, flash = 0, bolt = null;
+  function storm(dt) {
+    nextBolt -= dt;
+    if (nextBolt <= 0) {
+      nextBolt = 3 + Math.random() * 7; flash = 1;
+      var x = innerWidth * (.15 + Math.random() * .7), y = 0; bolt = [[x, y]];
+      while (y < innerHeight * (.5 + Math.random() * .4)) { x += (Math.random() - .5) * 70; y += 25 + Math.random() * 35; bolt.push([x, y]); }
+    }
+    if (flash > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,' + (flash * .35 * cfg.opacity / 100) + ')'; ctx.fillRect(0, 0, cv.width, cv.height);
+      if (bolt) {
+        ctx.strokeStyle = 'rgba(255,255,255,' + flash + ')'; ctx.lineWidth = 3; ctx.shadowColor = '#bfd8ff'; ctx.shadowBlur = 18;
+        ctx.beginPath(); bolt.forEach(function (q, i) { if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.stroke(); ctx.shadowBlur = 0;
+      }
+      flash -= dt * 2.2;
+    }
   }
   function applyFall() {
     if (cfg.on) {
@@ -168,6 +203,30 @@
     var n = parseInt(m[1], 16); return (n >> 16) + ',' + (n >> 8 & 255) + ',' + (n & 255);
   }
   function applyAll() { applyFall(); applyLook(); }
+
+  /* ---------- plugins: small scripts you add yourself, they run when the page opens ---------- */
+  var PKEY = 'umbra_web_plugins_v1', plugins = loadPlugins();
+  function loadPlugins() { try { return JSON.parse(localStorage.getItem(PKEY) || '[]'); } catch (e) { return []; } }
+  function savePlugins() { try { localStorage.setItem(PKEY, JSON.stringify(plugins)); } catch (e) { toast('Нет места для плагина'); } }
+  var api = { toast: toast, el: el, config: function () { return cfg; }, version: 1 };
+  function runPlugin(pl) {
+    try { (new Function('umbra', pl.code))(api); } catch (e) { toast('Плагин «' + pl.name + '»: ' + e.message); }
+  }
+  function runPlugins() { plugins.forEach(function (pl) { if (pl.on) runPlugin(pl); }); }
+  function exportCfg() {
+    var data = JSON.stringify({ cfg: cfg, plugins: plugins });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'umbra-settings.json'; a.click();
+  }
+  function importCfg(file) {
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var d = JSON.parse(r.result); cfg = Object.assign({}, DEF, d.cfg || {}); plugins = d.plugins || [];
+        save(); savePlugins(); items = []; applyAll(); renderPanel(); toast('Настройки загружены. Плагины заработают после обновления страницы');
+      } catch (e) { toast('Файл не подошёл'); }
+    };
+    r.readAsText(file);
+  }
 
   /* ---------- gallery ---------- */
   function addFiles(files) {
@@ -283,6 +342,28 @@
     sel.value = cfg.edgePic; sel.onchange = function () { cfg.edgePic = +sel.value; save(); applyLook(); };
     panel.appendChild(sel);
 
+    panel.appendChild(h('Плагины'));
+    panel.appendChild(el('small', { style: 'display:block;opacity:.75;margin-bottom:6px' }, ['Плагин это маленький скрипт JavaScript. Он получает полный доступ к странице, в том числе к Telegram, поэтому ставь только те, которым доверяешь. Пример: umbra.toast("Привет")']));
+    plugins.forEach(function (pl, i) {
+      var c = el('input', { type: 'checkbox', style: 'accent-color:#e0558f;width:18px;height:18px' }); c.checked = !!pl.on;
+      c.onchange = function () { pl.on = c.checked; savePlugins(); if (pl.on) runPlugin(pl); };
+      panel.appendChild(el('div', { style: 'display:flex;gap:10px;align-items:center;margin:6px 0' }, [c, el('span', { style: 'flex:1' }, [pl.name]),
+        btn('Удалить', function () { plugins.splice(i, 1); savePlugins(); renderPanel(); }, 'padding:4px 10px;background:#999')]));
+    });
+    var pn = el('input', { placeholder: 'Название', style: 'width:100%;box-sizing:border-box;padding:8px;border-radius:10px;border:1px solid #e0b0c8;margin:6px 0' });
+    var pc = el('textarea', { placeholder: 'Код плагина', rows: 4, style: 'width:100%;box-sizing:border-box;padding:8px;border-radius:10px;border:1px solid #e0b0c8;font:13px monospace' });
+    panel.appendChild(pn); panel.appendChild(pc);
+    panel.appendChild(btn('Добавить плагин', function () {
+      if (!pn.value.trim() || !pc.value.trim()) { toast('Нужны название и код'); return; }
+      var pl = { name: pn.value.trim(), code: pc.value, on: true }; plugins.push(pl); savePlugins(); runPlugin(pl); renderPanel();
+    }));
+
+    panel.appendChild(h('Перенос настроек'));
+    var imp = el('input', { type: 'file', accept: 'application/json', style: 'display:none' });
+    imp.onchange = function () { if (imp.files[0]) importCfg(imp.files[0]); imp.value = ''; };
+    panel.appendChild(imp);
+    panel.appendChild(el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [btn('Сохранить в файл', exportCfg), btn('Загрузить из файла', function () { imp.click(); })]));
+
     panel.appendChild(el('div', { style: 'margin:18px 0 4px;display:flex;gap:8px;flex-wrap:wrap' }, [
       btn('Сбросить всё', function () { var p = cfg.pics; cfg = Object.assign({}, DEF, { pics: p }); items = []; save(); applyAll(); renderPanel(); }, 'background:#999')]));
     panel.appendChild(el('small', { style: 'display:block;margin-top:10px;opacity:.7' }, [
@@ -299,6 +380,6 @@
   function keepStorage() {
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
   }
-  function boot() { keepStorage(); ui(); applyAll(); }
+  function boot() { keepStorage(); mirrorCookie(); ui(); applyAll(); runPlugins(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
