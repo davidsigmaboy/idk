@@ -374,8 +374,40 @@
   function ui() {
     fab = el('button', { title: 'Оформление Umbra', style: 'position:fixed;left:12px;bottom:12px;width:46px;height:46px;border-radius:50%;border:0;background:#e0558f;color:#fff;font-size:22px;z-index:100000;box-shadow:0 4px 18px #0004;cursor:pointer' }, ['✿']);
     panel = el('div', { style: 'display:none;position:fixed;left:12px;bottom:68px;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;background:#fff;color:#3a1226;border-radius:20px;padding:16px 18px;z-index:100001;box-shadow:0 10px 50px #0006;font:15px system-ui' });
-    fab.onclick = function () { var open = panel.style.display === 'none'; panel.style.display = open ? '' : 'none'; if (open) renderPanel(); };
-    document.body.appendChild(panel); document.body.appendChild(fab);
+    fab.onclick = togglePanel;
+    document.body.appendChild(panel);
+    /* The panel lives in Telegram's Settings now; the round button stays hidden. Open it by hand with the address ending in #umbra if needed. */
+    fab.style.display = 'none'; document.body.appendChild(fab);
+    window.addEventListener('hashchange', function () { if (location.hash === '#umbra') togglePanel(true); });
+    if (location.hash === '#umbra') togglePanel(true);
+    watchSettings();
+  }
+  function togglePanel(forceOpen) {
+    var open = forceOpen === true || panel.style.display === 'none';
+    panel.style.display = open ? '' : 'none'; if (open) renderPanel();
+  }
+  /* Adds an "Umbra" row to Telegram's Settings screen by copying an existing row (so it looks native). */
+  function injectRow() {
+    var box = document.querySelector('.settings-container .profile-buttons');
+    if (!box || box.querySelector('[data-umbra-row]')) return;
+    var src = box.querySelector('.row');
+    if (!src) return;
+    var row = src.cloneNode(true);
+    row.setAttribute('data-umbra-row', '1');
+    var title = row.querySelector('.row-title');
+    if (title) title.textContent = 'Umbra: оформление, плагины';
+    ['.row-title-right', '.row-subtitle', '.row-midtitle'].forEach(function (q) { var x = row.querySelector(q); if (x && x !== title) x.remove(); });
+    var icon = row.querySelector('.row-icon');
+    if (icon) { icon.textContent = ''; icon.appendChild(el('span', { style: 'font-size:24px;line-height:1;color:#e0558f' }, ['✿'])); }
+    row.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); togglePanel(true); }, true);
+    box.insertBefore(row, box.firstChild);
+  }
+  function watchSettings() {
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return; queued = true;
+      requestAnimationFrame(function () { queued = false; try { injectRow(); } catch (e) { /* layout changed */ } });
+    }).observe(document.body, { childList: true, subtree: true });
   }
   function keepStorage() {
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
