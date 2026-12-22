@@ -6,7 +6,7 @@
   var MAXPICS = 12;
   var DEF = {
     on: false, mode: 'poppies', pics: [], sel: [], count: 28, size: 34, speed: 50, sway: 40, spin: 40, opacity: 90,
-    blur: 0, tint: 0, tintColor: '#ff7eb6', accent: '', edgeOn: false, edgeSize: 90, edgeOpacity: 55, edgePic: -1, fps60: true
+    blur: 0, amoled: false, msn: false, noSep: false, nameSat: 100, antiCaps: false, tidy: false, smartPunct: false, tint: 0, tintColor: '#ff7eb6', accent: '', edgeOn: false, edgeSize: 90, edgeOpacity: 55, edgePic: -1, fps60: true
   };
   var cfg = load();
   function load() {
@@ -181,6 +181,10 @@
   var tintEl, edgeL, edgeR;
   function applyLook() {
     var css = '';
+    if (cfg.amoled) css += ':root.night{--surface-color:#000!important;--surface-color-rgb:0,0,0!important;--background-color:#000!important;--body-background-color:#000!important;--message-background-color:#121212!important;--input-search-background-color:#0b0b0b!important}';
+    if (cfg.msn) css += ':root:not(.night){--primary-color:#1e8fd8!important;--primary-color-rgb:30,143,216!important;--body-background-color:#eaf5ff!important;--background-color:#d9edfc!important;--message-out-background-color:#cde8fb!important;--input-search-background-color:#f4faff!important}';
+    if (cfg.noSep) css += ':root{--border-color:transparent!important}';
+    if (cfg.nameSat !== 100) css += '.peer-title,.bubble .name{filter:saturate(' + cfg.nameSat + '%)}';
     if (cfg.accent) css += ':root,html.night,html.is-night{--primary-color:' + cfg.accent + '!important;--primary-color-rgb:' + hexRgb(cfg.accent) + '!important}';
     styleTag().textContent = css;
     if (cfg.tint > 0) {
@@ -203,6 +207,32 @@
     var n = parseInt(m[1], 16); return (n >> 16) + ',' + (n >> 8 & 255) + ',' + (n & 255);
   }
   function applyAll() { applyFall(); applyLook(); }
+
+  /* ---------- message text stages (same ideas as the Umbra iOS "Sending" menu): applied just before a message is sent ---------- */
+  function fixText(t) {
+    if (cfg.antiCaps) t = t.replace(/[A-ZА-ЯЁ]{4,}/g, function (w) { return w.toLowerCase(); });
+    if (cfg.tidy) t = t.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.!?;:])/g, '$1');
+    if (cfg.smartPunct) t = t.replace(/\.\.\./g, '…').replace(/ -- | - /g, ' — ').replace(/"([^"\n]+)"/g, '«$1»');
+    return t;
+  }
+  function fixInput() {
+    if (!(cfg.antiCaps || cfg.tidy || cfg.smartPunct)) return;
+    var box = document.querySelector('.chat-input .input-message-input[contenteditable="true"]') || document.querySelector('.input-message-input[contenteditable="true"]');
+    if (!box) return;
+    var w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), n, list = [];
+    while ((n = w.nextNode())) list.push(n);
+    list.forEach(function (node) {
+      var parts = node.nodeValue.split(/(\S*(?:\/\/|@)\S*)/);
+      var v = parts.map(function (x, k) { return k % 2 ? x : fixText(x); }).join('');
+      if (v !== node.nodeValue) node.nodeValue = v;
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.classList && e.target.classList.contains('input-message-input')) fixInput();
+  }, true);
+  document.addEventListener('mousedown', function (e) {
+    if (e.target && e.target.closest && e.target.closest('.btn-send')) fixInput();
+  }, true);
 
   /* ---------- plugins: small scripts you add yourself, they run when the page opens ---------- */
   var PKEY = 'umbra_web_plugins_v1', plugins = loadPlugins();
@@ -342,6 +372,16 @@
     sel.value = cfg.edgePic; sel.onchange = function () { cfg.edgePic = +sel.value; save(); applyLook(); };
     panel.appendChild(sel);
 
+    panel.appendChild(h('Оформление как в Umbra'));
+    panel.appendChild(check('AMOLED: чёрный фон в тёмной теме', 'amoled'));
+    panel.appendChild(check('MSN Messenger: небесно-голубой стиль (светлая тема)', 'msn'));
+    panel.appendChild(check('Скрыть разделители', 'noSep'));
+    panel.appendChild(slider('Насыщенность цвета имён', 'nameSat', 0, 100, '%'));
+    panel.appendChild(h('Отправка сообщений'));
+    panel.appendChild(check('Анти-капс: СЛОВА ЗАГЛАВНЫМИ станут обычными', 'antiCaps'));
+    panel.appendChild(check('Убирать лишние пробелы', 'tidy'));
+    panel.appendChild(check('Умная пунктуация: … — «кавычки»', 'smartPunct'));
+    panel.appendChild(el('small', { style: 'display:block;opacity:.7' }, ['Правки применяются в момент отправки сообщения.']));
     panel.appendChild(h('Плагины'));
     panel.appendChild(el('small', { style: 'display:block;opacity:.75;margin-bottom:6px' }, ['Плагин это маленький скрипт JavaScript. Он получает полный доступ к странице, в том числе к Telegram, поэтому ставь только те, которым доверяешь. Пример: umbra.toast("Привет")']));
     plugins.forEach(function (pl, i) {
