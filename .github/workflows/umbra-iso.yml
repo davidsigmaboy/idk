@@ -32,12 +32,15 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
           pnpm exec vite build
+          cp ../web/umbra.js dist/umbra.js
           ls dist | head
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path("dist/index.html")
           s = p.read_text()
           s = s.replace("<title>Telegram Web</title>", "<title>Umbra</title>")
+          s = s.replace("</body>", '<script src="umbra.js" defer></script></body>', 1)
+          assert "umbra.js" in s
           p.write_text(s)
           PY
           # the placeholders must be in the bundle, or the first-boot key swap would do nothing

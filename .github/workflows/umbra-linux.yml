@@ -36,11 +36,14 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
           pnpm exec vite build
+          cp ../web/umbra.js dist/umbra.js
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path("dist/index.html")
           s = p.read_text()
           p.write_text(s.replace("<title>Telegram Web</title>", "<title>Umbra</title>"))
+          s = s.replace("</body>", '<script src="umbra.js" defer></script></body>', 1)
+          assert "umbra.js" in s
           PY
           test -n "$(grep -rl 90000001 dist)" && test -n "$(grep -rl umbra00000000000000000000000000x dist)"
 
