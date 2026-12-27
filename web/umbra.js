@@ -505,7 +505,7 @@
   var DEF = { colors: {}, radius: -1, bubbleOpacity: 100, bubbleShadow: 0, bubbleBorder: 0, msgSize: 0, font: 'Обычный', letter: 0, avatar: 'Круг', ring: false, ringColor: '#e0558f', avatarGray: false,
     compact: false, noPreview: false, bigTitles: false, wall: '', wallDim: 0, wallBlur: 0, wallOn: true,
     blurText: false, blurNames: false, blurAvatars: false, blurMedia: false, blurList: false, blurAway: false, boss: true,
-    quick: ['Привет!', 'Скоро буду', 'Перезвоню позже'], quickOn: true, game: false, caught: 0, baskets: 0, trail: false, trailChar: '🌸', css: '', slots: [] };
+    quick: ['Привет!', 'Скоро буду', 'Перезвоню позже'], quickBtn: false, game: false, caught: 0, baskets: 0, trail: false, trailChar: '🌸', css: '', slots: [] };
   var c = load();
   function load() {
     var s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* blocked */ }
@@ -606,7 +606,7 @@
       qb.onclick = function () { if (qm.style.display === 'none') { fillQuick(); qm.style.display = ''; } else qm.style.display = 'none'; };
       document.body.appendChild(qb); document.body.appendChild(qm);
     }
-    var show = c.quickOn && !!inputBox();
+    var show = c.quickBtn && !!inputBox();
     var want = show ? '' : 'none';
     if (qb.style.display !== want) qb.style.display = want;
     if (!show && qm.style.display !== 'none') qm.style.display = 'none';
@@ -725,7 +725,7 @@
 
     var list = c.quick.map(function (t, i) { return el('div', { style: 'display:flex;gap:6px;align-items:center;margin:4px 0' }, [el('span', { style: 'flex:1;word-break:break-word' }, [t]), btn('×', function () { c.quick.splice(i, 1); save(); U.rerender(); }, true)]); });
     var nq = el('textarea', { rows: 2, placeholder: 'Новый быстрый ответ', style: INPUT });
-    panel.appendChild(group('Быстрые ответы и стили текста', [chk('Кнопка ⚡ в чате', 'quickOn')].concat(list, [nq, btn('Добавить', function () { if (nq.value.trim()) { c.quick.push(nq.value.trim()); save(); U.rerender(); } })])));
+    panel.appendChild(group('Быстрые ответы и стили текста', [chk('Кнопка ⚡ в чате', 'quickBtn')].concat(list, [nq, btn('Добавить', function () { if (nq.value.trim()) { c.quick.push(nq.value.trim()); save(); U.rerender(); } })])));
 
     var tc = el('input', { value: c.trailChar, maxlength: 4, style: INPUT }); tc.oninput = function () { set('trailChar', tc.value); };
     panel.appendChild(group('Развлечения', [chk('Игра: лови падающее пальцем, 3 штуки = корзинка', 'game'),
