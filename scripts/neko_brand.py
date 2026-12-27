@@ -187,3 +187,19 @@ loader = "TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.j
 edit(loader, sub("        super.attachBaseContext(base);\n        FirebaseFix.check(base);", "        super.attachBaseContext(base);\n        app.umbra.CrashReporter.install(base);\n        FirebaseFix.check(base);"))
 edit(loader, sub("    public void onCreate() {\n        applicationLoaderInstance = this;", "    public void onCreate() {\n        if (app.umbra.CrashReporter.isCrashProcess()) {\n            super.onCreate();\n            return;\n        }\n        applicationLoaderInstance = this;"))
 print("icon and crash screen added")
+
+
+# ---- Nekogram's anti-repackaging check (jni/colorado) ----
+# It kills the app (SIGKILL, so no crash screen) unless the package name and the signing certificate match the ones
+# compiled in. Point it at Umbra's own package and key, so the check keeps working for our builds.
+import subprocess, tempfile, zlib
+with tempfile.TemporaryDirectory() as tmp:
+    der = pathlib.Path(tmp) / "cert.der"
+    subprocess.run(["keytool", "-exportcert", "-keystore", keystore, "-storepass:env", "UMBRA_STOREPASS",
+                    "-alias", "umbra", "-file", str(der)], check=True, env={**os.environ, "UMBRA_STOREPASS": store_pass})
+    cert = der.read_bytes()
+header = "TMessagesProj/jni/colorado/colorado.h"
+edit(header, sub('"tw.nekomimi.nekogram"', f'"{PACKAGE}"'))
+edit(header, lambda s: re.sub(r"#define CERT_HASH 0x[0-9a-f]+", f"#define CERT_HASH 0x{zlib.crc32(cert):08x}", s, count=1))
+edit(header, lambda s: re.sub(r"#define CERT_SIZE 0x[0-9a-f]+", f"#define CERT_SIZE 0x{len(cert):x}", s, count=1))
+print(f"signature check set to Umbra key: size 0x{len(cert):x}")
