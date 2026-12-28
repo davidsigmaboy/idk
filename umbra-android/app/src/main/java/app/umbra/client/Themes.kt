@@ -23,6 +23,9 @@ object Themes {
     const val RAIN = "rain"
     const val BUBBLES = "bubbles"
     const val LIGHTNING = "lightning"
+    const val LEAVES = "leaves"
+    const val FIREFLIES = "fireflies"
+    const val PETALS = "petals"
     const val MSN = "msn"
 
     val all = listOf(
@@ -31,8 +34,15 @@ object Themes {
         RAIN to "Rain",
         BUBBLES to "Bubbles",
         LIGHTNING to "Thunderstorm (rain + lightning)",
+        LEAVES to "Autumn leaves",
+        FIREFLIES to "Fireflies",
+        PETALS to "Sakura petals",
         MSN to "MSN Messenger (2005 look)"
     )
+
+    fun isAnimated(theme: String): Boolean =
+        theme == SNOW || theme == RAIN || theme == BUBBLES || theme == LIGHTNING ||
+            theme == LEAVES || theme == FIREFLIES || theme == PETALS
 
     /** Colours of the old MSN Messenger window: sky blue, white, a green "online" accent, an orange "busy" one. */
     fun msnColors(): ColorScheme = lightColorScheme(
@@ -63,7 +73,7 @@ private class Bolt(val points: List<Offset>, var life: Float)
 /** Animated layer. It never takes touches. [amount] is 10..100 (how many particles). */
 @Composable
 fun ThemeOverlay(theme: String, amount: Int, modifier: Modifier = Modifier) {
-    if (theme != Themes.SNOW && theme != Themes.RAIN && theme != Themes.BUBBLES && theme != Themes.LIGHTNING) return
+    if (!Themes.isAnimated(theme)) return
 
     var tick by remember { mutableLongStateOf(0L) }
     var lastNanos by remember { mutableLongStateOf(0L) }
@@ -86,6 +96,8 @@ fun ThemeOverlay(theme: String, amount: Int, modifier: Modifier = Modifier) {
                     val target = when (theme) {
                         Themes.SNOW -> 20 + amount * 2
                         Themes.BUBBLES -> 6 + amount / 3
+                        Themes.LEAVES, Themes.PETALS -> 10 + amount / 2
+                        Themes.FIREFLIES -> 12 + amount / 2
                         else -> 40 + amount * 3          // rain, storm
                     }
                     while (particles.size < target) {
@@ -95,10 +107,16 @@ fun ThemeOverlay(theme: String, amount: Int, modifier: Modifier = Modifier) {
                     for (p in particles) {
                         when (theme) {
                             Themes.SNOW -> { p.y += p.speed * dt; p.phase += dt; p.x += sin(p.phase * 1.5f) * 18f * dt }
+                            Themes.LEAVES, Themes.PETALS -> { p.y += p.speed * dt; p.phase += dt; p.x += sin(p.phase * 1.8f) * 32f * dt }
+                            Themes.FIREFLIES -> { p.phase += dt; p.x += sin(p.phase * 0.9f) * 20f * dt; p.y += sin(p.phase * 0.7f + 1.3f) * 14f * dt }
                             Themes.BUBBLES -> { p.y -= p.speed * dt; p.phase += dt; p.x += sin(p.phase * 2f) * 24f * dt }
                             else -> { p.y += p.speed * dt; p.x -= p.speed * 0.18f * dt }
                         }
-                        val gone = if (theme == Themes.BUBBLES) p.y < -p.size * 2 else p.y > h + 20f || p.x < -40f
+                        val gone = when (theme) {
+                            Themes.BUBBLES -> p.y < -p.size * 2
+                            Themes.FIREFLIES -> p.x < -30f || p.x > w + 30f || p.y < -30f || p.y > h + 30f
+                            else -> p.y > h + 20f || p.x < -40f
+                        }
                         if (gone) {
                             val n = spawn(theme, w, h, anywhere = false)
                             p.x = n.x; p.y = n.y; p.speed = n.speed; p.size = n.size; p.phase = n.phase
@@ -131,6 +149,22 @@ fun ThemeOverlay(theme: String, amount: Int, modifier: Modifier = Modifier) {
                     val r = p.size * density
                     drawCircle(Color(0x66336699), r + 1f * density, Offset(p.x, p.y))      // a thin edge, so the flakes also show on light screens
                     drawCircle(Color(0xEEFFFFFF), r, Offset(p.x, p.y))
+                }
+                Themes.LEAVES -> {
+                    val r = p.size * density
+                    drawCircle(Color(0xDDE87A2A), r, Offset(p.x, p.y))
+                    drawCircle(Color(0xAA8A3410), r, Offset(p.x, p.y), style = Stroke(1f * density))
+                }
+                Themes.PETALS -> {
+                    val r = p.size * density
+                    drawCircle(Color(0xCCFF9BC1), r, Offset(p.x, p.y))
+                    drawCircle(Color(0x88FFFFFF), r * 0.45f, Offset(p.x - r * 0.2f, p.y - r * 0.2f))
+                }
+                Themes.FIREFLIES -> {
+                    val pulse = 0.45f + 0.55f * ((sin(p.phase * 3f) + 1f) * 0.5f)
+                    val r = p.size * density
+                    drawCircle(Color(0xFFC8FF47).copy(alpha = 0.28f * pulse), r * 2.2f, Offset(p.x, p.y))
+                    drawCircle(Color(0xFFFFFFCC).copy(alpha = pulse), r * 0.7f, Offset(p.x, p.y))
                 }
                 Themes.BUBBLES -> {
                     val r = p.size * density
@@ -170,6 +204,20 @@ private fun spawn(theme: String, w: Float, h: Float, anywhere: Boolean): Particl
             if (anywhere) Random.nextFloat() * h else -10f,
             50f + Random.nextFloat() * 70f,
             1.5f + Random.nextFloat() * 2.5f,
+            Random.nextFloat() * (2 * PI).toFloat()
+        )
+        Themes.LEAVES, Themes.PETALS -> Particle(
+            Random.nextFloat() * w,
+            if (anywhere) Random.nextFloat() * h else -18f,
+            45f + Random.nextFloat() * 65f,
+            3.5f + Random.nextFloat() * 4f,
+            Random.nextFloat() * (2 * PI).toFloat()
+        )
+        Themes.FIREFLIES -> Particle(
+            Random.nextFloat() * w,
+            Random.nextFloat() * h,
+            0f,
+            2.5f + Random.nextFloat() * 2.5f,
             Random.nextFloat() * (2 * PI).toFloat()
         )
         Themes.BUBBLES -> Particle(

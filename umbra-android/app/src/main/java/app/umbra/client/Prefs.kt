@@ -57,4 +57,53 @@ class Prefs(context: Context) {
     var pluginsEnabled: Boolean
         get() = sp.getBoolean("plugins", false)
         set(v) = sp.edit().putBoolean("plugins", v).apply()
+
+    /** Remove invisible / zero-width unicode characters before sending. */
+    var stripInvisible: Boolean
+        get() = sp.getBoolean("stripInvisible", false)
+        set(v) = sp.edit().putBoolean("stripInvisible", v).apply()
+
+    /** Capitalize the first letter of outgoing messages. */
+    var autoCap: Boolean
+        get() = sp.getBoolean("autoCap", false)
+        set(v) = sp.edit().putBoolean("autoCap", v).apply()
+
+    /** Insert a space after commas, semicolons and colons when missing. */
+    var spaceComma: Boolean
+        get() = sp.getBoolean("spaceComma", false)
+        set(v) = sp.edit().putBoolean("spaceComma", v).apply()
+
+    /** Collapse repeated "!!" and "??" into a single mark. */
+    var repeatPunct: Boolean
+        get() = sp.getBoolean("repeatPunct", false)
+        set(v) = sp.edit().putBoolean("repeatPunct", v).apply()
+
+    /** Append a custom signature to outgoing messages. */
+    var autoSign: Boolean
+        get() = sp.getBoolean("autoSign", false)
+        set(v) = sp.edit().putBoolean("autoSign", v).apply()
+
+    var autoSignText: String
+        get() = sp.getString("autoSignText", "") ?: ""
+        set(v) = sp.edit().putString("autoSignText", v.trim()).apply()
+
+    /** Block screenshots and recents preview (FLAG_SECURE). */
+    var secureScreen: Boolean
+        get() = sp.getBoolean("secureScreen", false)
+        set(v) = sp.edit().putBoolean("secureScreen", v).apply()
+
+    /** Keep the screen awake while Umbra is open. */
+    var keepScreenOn: Boolean
+        get() = sp.getBoolean("keepScreenOn", false)
+        set(v) = sp.edit().putBoolean("keepScreenOn", v).apply()
+
+    /** Personal scratchpad saved locally on the device. */
+    var notes: String
+        get() = sp.getString("notes", "") ?: ""
+        set(v) = sp.edit().putString("notes", v).apply()
+
+    /** Count of messages sent through Umbra. */
+    var sentCount: Int
+        get() = sp.getInt("sentCount", 0)
+        set(v) = sp.edit().putInt("sentCount", v).apply()
 }

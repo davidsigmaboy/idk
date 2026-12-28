@@ -68,7 +68,16 @@ class H(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/umbra-ping":
             return self.send(200, b"ok", "text/plain")
+        if path == "/umbra-reset":
+            try:
+                os.unlink(KEYS)
+            except FileNotFoundError:
+                pass
+            return self.send(303, b"", "text/plain", {"Location": "/umbra-setup"})
         keys = load_keys()
+        if path == "/umbra-info":
+            info = json.dumps({"status": "ok", "has_keys": keys is not None}).encode()
+            return self.send(200, info, "application/json; charset=utf-8")
         if path == "/umbra-setup" or keys is None:
             return self.send(200, SETUP.encode(), "text/html; charset=utf-8")
         rel = path.lstrip("/") or "index.html"

@@ -34,6 +34,7 @@ api_hash<input name=api_hash required>
 <button>Войти</button></form>`;
 
 const keysPath = () => path.join(app.getPath('userData'), 'keys.json');
+const statePath = () => path.join(app.getPath('userData'), 'window.json');
 
 function loadKeys() {
   try {
@@ -41,6 +42,32 @@ function loadKeys() {
     if (/^\d+$/.test(String(k.api_id)) && String(k.api_hash).length === 32) return k;
   } catch (e) { /* no keys yet */ }
   return null;
+}
+
+function loadState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(statePath(), 'utf8'));
+    return {
+      width: Math.max(480, Number(s.width) || 1100),
+      height: Math.max(400, Number(s.height) || 760),
+      x: typeof s.x === 'number' ? s.x : undefined,
+      y: typeof s.y === 'number' ? s.y : undefined,
+      alwaysOnTop: !!s.alwaysOnTop,
+      zoomFactor: Math.min(2, Math.max(0.5, Number(s.zoomFactor) || 1))
+    };
+  } catch (e) {
+    return { width: 1100, height: 760, alwaysOnTop: false, zoomFactor: 1 };
+  }
+}
+
+function saveState(w) {
+  if (!w || w.isDestroyed()) return;
+  try {
+    const b = w.getBounds();
+    const data = { width: b.width, height: b.height, x: b.x, y: b.y, alwaysOnTop: w.isAlwaysOnTop(), zoomFactor: w.webContents.getZoomFactor() };
+    fs.mkdirSync(path.dirname(statePath()), { recursive: true });
+    fs.writeFileSync(statePath(), JSON.stringify(data));
+  } catch (e) { /* ignore */ }
 }
 
 function send(res, code, body, type, extra) {
@@ -51,6 +78,13 @@ function send(res, code, body, type, extra) {
 
 function handle(req, res) {
   const url = new URL(req.url, 'http://127.0.0.1');
+  if (url.pathname === '/umbra-ping') {
+    return send(res, 200, 'ok', 'text/plain');
+  }
+  if (url.pathname === '/umbra-reset') {
+    try { fs.unlinkSync(keysPath()); } catch (e) { /* already gone */ }
+    return send(res, 303, '', 'text/plain', { Location: '/umbra-setup' });
+  }
   if (req.method === 'POST' && url.pathname === '/umbra-setup') {
     let data = '';
     req.on('data', (c) => { data += c; if (data.length > 4096) req.destroy(); });
@@ -86,6 +120,35 @@ function handle(req, res) {
   send(res, 200, body, type, { 'Service-Worker-Allowed': '/' });
 }
 
+function buildMenu(w) {
+  return Menu.buildFromTemplate([
+    {
+      label: 'Umbra',
+      submenu: [
+        { label: 'Панель Umbra', accelerator: 'Alt+U', click: () => w.webContents.executeJavaScript('window.__umbra && window.__umbra.togglePanel && window.__umbra.togglePanel()', true).catch(() => {}) },
+        { label: 'Спрятать экран', accelerator: 'Alt+P', click: () => w.webContents.executeJavaScript('window.__umbraPlus && window.__umbraPlus.toggleHide && window.__umbraPlus.toggleHide()', true).catch(() => {}) },
+        { type: 'separator' },
+        { label: 'Поверх всех окон', type: 'checkbox', checked: w.isAlwaysOnTop(), click: (item) => { w.setAlwaysOnTop(item.checked); saveState(w); } },
+        { label: 'Перезагрузить', accelerator: 'CmdOrCtrl+R', click: () => w.reload() },
+        { label: 'Сбросить ключи API', click: () => w.loadURL('http://127.0.0.1:' + PORT + '/umbra-reset') },
+        { type: 'separator' },
+        { label: 'Выход', role: 'quit' }
+      ]
+    },
+    {
+      label: 'Вид',
+      submenu: [
+        { label: 'Увеличить масштаб', accelerator: 'CmdOrCtrl+=', click: () => { w.webContents.setZoomFactor(Math.min(2, w.webContents.getZoomFactor() + 0.1)); saveState(w); } },
+        { label: 'Уменьшить масштаб', accelerator: 'CmdOrCtrl+-', click: () => { w.webContents.setZoomFactor(Math.max(0.5, w.webContents.getZoomFactor() - 0.1)); saveState(w); } },
+        { label: 'Сбросить масштаб', accelerator: 'CmdOrCtrl+0', click: () => { w.webContents.setZoomFactor(1); saveState(w); } },
+        { type: 'separator' },
+        { label: 'Во весь экран', role: 'togglefullscreen' },
+        { label: 'Инструменты разработчика', accelerator: 'F12', click: () => w.webContents.toggleDevTools() }
+      ]
+    }
+  ]);
+}
+
 if (process.env.APPIMAGE) app.commandLine.appendSwitch('no-sandbox');
 
 if (!app.requestSingleInstanceLock()) {
@@ -97,8 +160,16 @@ if (!app.requestSingleInstanceLock()) {
     const server = http.createServer(handle);
     server.on('error', (e) => { console.error('umbra server', e); app.quit(); });
     server.listen(PORT, '127.0.0.1', () => {
-      Menu.setApplicationMenu(null);
-      win = new BrowserWindow({ width: 1100, height: 760, title: 'Umbra', autoHideMenuBar: true, backgroundColor: '#fdf0f6' });
+      const st = loadState();
+      win = new BrowserWindow({
+        width: st.width, height: st.height, x: st.x, y: st.y,
+        alwaysOnTop: st.alwaysOnTop, title: 'Umbra', autoHideMenuBar: true, backgroundColor: '#fdf0f6'
+      });
+      win.webContents.setZoomFactor(st.zoomFactor);
+      Menu.setApplicationMenu(buildMenu(win));
+      win.on('resize', () => saveState(win));
+      win.on('move', () => saveState(win));
+      win.on('close', () => saveState(win));
       win.webContents.setWindowOpenHandler(({ url }) => {
         if (!url.startsWith('http://127.0.0.1')) { shell.openExternal(url); return { action: 'deny' }; }
         return { action: 'allow' };

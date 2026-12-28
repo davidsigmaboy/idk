@@ -7,7 +7,9 @@
   var MAXPICS = 12;
   var DEF = {
     on: false, mode: 'poppies', pics: [], sel: [], count: 28, size: 34, speed: 50, sway: 40, spin: 40, opacity: 90,
-    blur: 0, amoled: false, msn: false, noSep: false, nameSat: 100, antiCaps: false, tidy: false, smartPunct: false, tint: 0, tintColor: '#ff7eb6', accent: '', edgeOn: false, edgeSize: 90, edgeOpacity: 55, edgePic: -1, fps60: true
+    blur: 0, amoled: false, msn: false, noSep: false, nameSat: 100, antiCaps: false, tidy: false, smartPunct: false,
+    stripZW: false, autoCap: false, spaceComma: false, repeatPunct: false, autoSign: false, autoSignText: '',
+    tint: 0, tintColor: '#ff7eb6', accent: '', edgeOn: false, edgeSize: 90, edgeOpacity: 55, edgePic: -1, fps60: true
   };
   var cfg = load();
   function load() {
@@ -87,9 +89,43 @@
         for (var i = 0; i < 10; i++) { var r = i % 2 ? s * .2 : s * .46, a = -Math.PI / 2 + i * Math.PI / 5; g.lineTo(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r); }
         g.closePath(); g.fill();
       }, 64);
+    },
+    leaves: function () {
+      return sprite(function (g, s) {
+        g.translate(s / 2, s / 2); g.rotate(-.4);
+        var gr = g.createLinearGradient(-s * .3, -s * .3, s * .3, s * .3);
+        gr.addColorStop(0, '#ffae42'); gr.addColorStop(1, '#d94f1c');
+        g.fillStyle = gr; g.beginPath();
+        g.moveTo(0, -s * .42); g.quadraticCurveTo(s * .34, -s * .05, 0, s * .42);
+        g.quadraticCurveTo(-s * .34, -s * .05, 0, -s * .42); g.fill();
+        g.strokeStyle = '#7a2c0e'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -s * .32); g.lineTo(0, s * .46); g.stroke();
+      }, 64);
+    },
+    fireflies: function () {
+      return sprite(function (g, s) {
+        var gr = g.createRadialGradient(s / 2, s / 2, 1, s / 2, s / 2, s / 2);
+        gr.addColorStop(0, '#fffce0'); gr.addColorStop(.35, 'rgba(210,255,100,.8)'); gr.addColorStop(1, 'rgba(180,255,80,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, s, s);
+      }, 48);
+    },
+    petals: function () {
+      return sprite(function (g, s) {
+        g.translate(s / 2, s / 2); g.rotate(.5);
+        var gr = g.createRadialGradient(0, -s * .1, 2, 0, 0, s * .42);
+        gr.addColorStop(0, '#fff0f6'); gr.addColorStop(1, '#ff85b3');
+        g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, s * .22, s * .38, 0, 0, 7); g.fill();
+      }, 64);
+    },
+    matrix: function () {
+      return sprite(function (g, s) {
+        g.fillStyle = '#00ff66'; g.font = 'bold ' + Math.round(s * .52) + 'px monospace';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.shadowColor = '#00ff66'; g.shadowBlur = 6;
+        g.fillText('01', s / 2, s / 2);
+      }, 56);
     }
   };
-  var MODES = [['poppies', 'Маки'], ['snow', 'Снег'], ['rain', 'Дождь'], ['lightning', 'Молния'], ['bubbles', 'Пузыри'], ['umbi', 'Умби'], ['hearts', 'Сердечки'], ['stars', 'Звёзды'], ['custom', 'Мои картинки']];
+  var MODES = [['poppies', 'Маки'], ['petals', 'Лепестки'], ['snow', 'Снег'], ['rain', 'Дождь'], ['lightning', 'Молния'], ['bubbles', 'Пузыри'], ['leaves', 'Листья'], ['fireflies', 'Светлячки'], ['matrix', 'Матрица'], ['umbi', 'Умби'], ['hearts', 'Сердечки'], ['stars', 'Звёзды'], ['custom', 'Мои картинки']];
   var builtin = {};
   function builtinSprite(m) { return builtin[m] || (builtin[m] = SPR[m]()); }
 
@@ -212,15 +248,20 @@
 
   /* ---------- message text stages (same ideas as the Umbra iOS "Sending" menu): applied just before a message is sent ---------- */
   function fixText(t) {
+    if (cfg.stripZW) t = t.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
     if (cfg.antiCaps) t = t.replace(/[A-ZА-ЯЁ]{4,}/g, function (w) { return w.toLowerCase(); });
     if (cfg.tidy) t = t.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.!?;:])/g, '$1');
+    if (cfg.spaceComma) t = t.replace(/([,;:])([^\s\d,;:])/g, '$1 $2');
+    if (cfg.repeatPunct) t = t.replace(/!{2,}/g, '!').replace(/\?{2,}/g, '?');
     if (cfg.smartPunct) t = t.replace(/\.\.\./g, '…').replace(/ -- | - /g, ' — ').replace(/"([^"\n]+)"/g, '«$1»');
+    if (cfg.autoCap) t = t.replace(/^(\s*)([a-zа-яё])/, function (_, s, ch) { return s + ch.toUpperCase(); });
     return t;
   }
   function fixInput() {
-    if (!(cfg.antiCaps || cfg.tidy || cfg.smartPunct)) return;
     var box = document.querySelector('.chat-input .input-message-input[contenteditable="true"]') || document.querySelector('.input-message-input[contenteditable="true"]');
     if (!box) return;
+    if (box.textContent && box.textContent.trim() && window.__umbraPlus && window.__umbraPlus.countSent) window.__umbraPlus.countSent();
+    if (!(cfg.antiCaps || cfg.tidy || cfg.smartPunct || cfg.stripZW || cfg.spaceComma || cfg.repeatPunct || cfg.autoCap || (cfg.autoSign && cfg.autoSignText))) return;
     var w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), n, list = [];
     while ((n = w.nextNode())) list.push(n);
     list.forEach(function (node) {
@@ -228,6 +269,12 @@
       var v = parts.map(function (x, k) { return k % 2 ? x : fixText(x); }).join('');
       if (v !== node.nodeValue) node.nodeValue = v;
     });
+    if (cfg.autoSign && cfg.autoSignText && list.length) {
+      var tail = list[list.length - 1], sig = cfg.autoSignText.trim();
+      if (sig && tail.nodeValue.trim() && tail.nodeValue.indexOf(sig) < 0) {
+        tail.nodeValue = tail.nodeValue.replace(/\s*$/, '') + '\n' + sig;
+      }
+    }
   }
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.classList && e.target.classList.contains('input-message-input')) fixInput();
@@ -381,9 +428,17 @@
     panel.appendChild(slider('Насыщенность цвета имён', 'nameSat', 0, 100, '%'));
     panel.appendChild(h('Отправка сообщений'));
     panel.appendChild(check('Анти-капс: СЛОВА ЗАГЛАВНЫМИ станут обычными', 'antiCaps'));
+    panel.appendChild(check('Начинать с заглавной буквы', 'autoCap'));
     panel.appendChild(check('Убирать лишние пробелы', 'tidy'));
+    panel.appendChild(check('Пробел после запятой и двоеточия', 'spaceComma'));
+    panel.appendChild(check('Сжимать повторяющиеся ! и ?', 'repeatPunct'));
     panel.appendChild(check('Умная пунктуация: … — «кавычки»', 'smartPunct'));
-    panel.appendChild(el('small', { style: 'display:block;opacity:.7' }, ['Правки применяются в момент отправки сообщения.']));
+    panel.appendChild(check('Удалять невидимые символы', 'stripZW'));
+    panel.appendChild(check('Автоподпись в конце сообщения', 'autoSign'));
+    var sigIn = el('input', { placeholder: 'Текст автоподписи (например: — Umbra)', value: cfg.autoSignText || '', style: 'width:100%;box-sizing:border-box;padding:8px;border-radius:10px;border:1px solid #e0b0c8;margin:4px 0 6px' });
+    sigIn.oninput = function () { cfg.autoSignText = sigIn.value; save(); };
+    panel.appendChild(sigIn);
+    panel.appendChild(el('small', { style: 'display:block;opacity:.7' }, ['Правки применяются в момент отправки. Горячие клавиши: Alt+U — панель, Alt+P — спрятать экран.']));
     if (window.__umbraPlus) window.__umbraPlus.render(panel);
     panel.appendChild(h('Плагины'));
     panel.appendChild(el('small', { style: 'display:block;opacity:.75;margin-bottom:6px' }, ['Плагин это маленький скрипт JavaScript. Он получает полный доступ к странице, в том числе к Telegram, поэтому ставь только те, которым доверяешь. Пример: umbra.toast("Привет")']));
@@ -423,10 +478,18 @@
     fab.style.display = 'none'; document.body.appendChild(fab);
     window.addEventListener('hashchange', function () { if (location.hash === '#umbra') togglePanel(true); });
     if (location.hash === '#umbra') togglePanel(true);
+    document.addEventListener('keydown', function (e) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'u' || e.key === 'U' || e.key === 'г' || e.key === 'Г')) {
+        e.preventDefault(); togglePanel();
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'p' || e.key === 'P' || e.key === 'з' || e.key === 'З')) {
+        if (window.__umbraPlus && window.__umbraPlus.toggleHide) { e.preventDefault(); window.__umbraPlus.toggleHide(); }
+      }
+    }, true);
     watchSettings();
   }
   function togglePanel(forceOpen) {
-    var open = forceOpen === true || panel.style.display === 'none';
+    var open = forceOpen === true || (forceOpen !== false && panel.style.display === 'none');
     panel.style.display = open ? '' : 'none'; if (open) renderPanel();
   }
   /* Adds an "Umbra" row to Telegram's Settings screen by copying an existing row (so it looks native). */
@@ -456,7 +519,7 @@
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
   }
   window.__umbra = {
-    el: el, toast: toast, items: function () { return items; }, rerender: function () { renderPanel(); },
+    el: el, toast: toast, items: function () { return items; }, rerender: function () { renderPanel(); }, togglePanel: togglePanel,
     look: function () { var o = Object.assign({}, cfg); delete o.pics; delete o.sel; return o; },
     setLook: function (o) {
       Object.keys(DEF).forEach(function (k) { if (k !== 'pics' && k !== 'sel' && o && typeof o[k] === typeof DEF[k]) cfg[k] = o[k]; });
@@ -498,14 +561,22 @@
     'Вишня': ['#ff3b6b', '#1c0a10', '#12060a', '#2b1119', '#5c1430', '#ffe6ec', '#b98592', '#2b1119', '#3a1823'],
     'Лёд': ['#2aa9e0', '#ffffff', '#eef7fb', '#f7fcff', '#d8f1fb', '#123040', '#6a8796', '#f0f8fc', '#d9ecf4'],
     'Графит': ['#c9a227', '#1e1f22', '#151618', '#2a2c30', '#4a4128', '#eceded', '#9a9da3', '#2a2c30', '#33353a'],
-    'Конфета': ['#ff5fa2', '#fffdf2', '#e8f7ff', '#ffffff', '#ffe3f1', '#33224a', '#7d6a93', '#f3f0ff', '#f0dcef']
+    'Конфета': ['#ff5fa2', '#fffdf2', '#e8f7ff', '#ffffff', '#ffe3f1', '#33224a', '#7d6a93', '#f3f0ff', '#f0dcef'],
+    'Аврора': ['#2dd4bf', '#0c1a24', '#071118', '#142a38', '#1b4a58', '#e6fffb', '#7faeb3', '#142a38', '#1d3b4d'],
+    'Огонь': ['#ff5722', '#1f100b', '#140905', '#2e160f', '#6b2511', '#fff2ec', '#c48f7c', '#2e160f', '#422016'],
+    'Мята': ['#10b981', '#f0fdf7', '#dcfce9', '#ffffff', '#bbf7d0', '#064e3b', '#4d7c6b', '#e6f9ef', '#bdeed5'],
+    'Ночь сакуры': ['#ff7eb6', '#1b1019', '#120a11', '#281725', '#522243', '#ffeaf4', '#b4879f', '#281725', '#3b2136'],
+    'Ретина': ['#2563eb', '#f8fafc', '#eef2f6', '#ffffff', '#dbeafe', '#0f172a', '#64748b', '#e2e8f0', '#cbd5e1'],
+    'Арктика': ['#38bdf8', '#0f172a', '#090e1a', '#1e293b', '#0c4a6e', '#f0f9ff', '#94a3b8', '#1e293b', '#334155']
   };
   var FONTS = { 'Обычный': '', 'Системный': 'system-ui,sans-serif', 'С засечками': 'Georgia,"Times New Roman",serif', 'Моноширинный': 'ui-monospace,Menlo,Consolas,monospace', 'Округлый': 'ui-rounded,"SF Pro Rounded","Nunito",system-ui,sans-serif', 'Рукописный': '"Segoe Print","Bradley Hand",cursive' };
   var SHAPES = { 'Круг': '', 'Сквиркл': '30%', 'Скруглённый квадрат': '16%', 'Квадрат': '0', 'Капля': '50% 50% 50% 8%', 'Лепесток': '50% 8% 50% 8%' };
   var DEF = { colors: {}, radius: -1, bubbleOpacity: 100, bubbleShadow: 0, bubbleBorder: 0, msgSize: 0, font: 'Обычный', letter: 0, avatar: 'Круг', ring: false, ringColor: '#e0558f', avatarGray: false,
     compact: false, noPreview: false, bigTitles: false, wall: '', wallDim: 0, wallBlur: 0, wallOn: true,
+    hideScroll: false, hideTyping: false, grayscaleUI: false, dimInactive: false, smoothScroll: false, mirrorChat: false, monoCode: false, bigEmoji: false,
     blurText: false, blurNames: false, blurAvatars: false, blurMedia: false, blurList: false, blurAway: false, boss: true,
-    quick: ['Привет!', 'Скоро буду', 'Перезвоню позже'], quickBtn: false, game: false, caught: 0, baskets: 0, trail: false, trailChar: '🌸', css: '', slots: [] };
+    quick: ['Привет!', 'Скоро буду', 'Перезвоню позже', 'Окей, договорились'], quickBtn: false, game: false, caught: 0, baskets: 0, trail: false, trailChar: '🌸',
+    note: '', sentCount: 0, sentDate: '', css: '', slots: [] };
   var c = load();
   function load() {
     var s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* blocked */ }
@@ -538,6 +609,13 @@
     if (c.compact) css += '.chatlist .chatlist-chat.chatlist-chat-bigger{height:3.75rem!important;padding-top:.25rem!important;padding-bottom:.25rem!important}.chatlist .chatlist-chat.chatlist-chat-bigger .dialog-avatar{--size:44px!important}';
     if (c.noPreview) css += '.chatlist-chat .row-subtitle{visibility:hidden}';
     if (c.bigTitles) css += '.chatlist-chat .row-title{font-size:19px!important;font-weight:700}';
+    if (c.hideScroll) css += '*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}';
+    if (c.hideTyping) css += '.peer-typing,.peer-typing-container,.dialog-subtitle-span .peer-typing{visibility:hidden!important}';
+    if (c.grayscaleUI) css += 'body{filter:grayscale(1)}';
+    if (c.smoothScroll) css += '.scrollable{scroll-behavior:smooth!important}';
+    if (c.mirrorChat) css += '#page-chats .tabs-container,#main-columns{flex-direction:row-reverse!important}';
+    if (c.monoCode) css += '.bubble pre,.bubble code{font-family:ui-monospace,Menlo,Consolas,monospace!important;background:rgba(128,128,128,.16);padding:2px 6px;border-radius:6px}';
+    if (c.bigEmoji) css += '.bubble.is-just-emoji .message,.bubble .emoji-only{font-size:3em!important;line-height:1.1!important}';
     if (c.wallOn && c.wall) {
       css += '.umbra-bg::after{content:"";position:absolute;inset:-' + c.wallBlur + 'px;z-index:5;background:linear-gradient(rgba(0,0,0,' + c.wallDim / 100 + '),rgba(0,0,0,' + c.wallDim / 100 + ')),url("' + c.wall + '") center/cover;filter:blur(' + c.wallBlur + 'px)}';
     }
@@ -562,31 +640,44 @@
     if (slot && slot.parentNode && !slot.parentNode.classList.contains('umbra-bg')) slot.parentNode.classList.add('umbra-bg');
   }
 
-  /* privacy: blur everything when you switch away; double Esc hides the screen */
+  /* privacy: blur everything when you switch away; double Esc or Alt+P hides the screen */
   var cover;
   function hideScreen(on) {
     if (!cover) {
-      cover = el('div', { style: 'position:fixed;inset:0;z-index:100020;background:#111;color:#666;display:flex;align-items:center;justify-content:center;font:16px system-ui;cursor:pointer' }, ['Нажми, чтобы вернуться']);
+      cover = el('div', { style: 'position:fixed;inset:0;z-index:100020;background:#111;color:#666;display:none;align-items:center;justify-content:center;font:16px system-ui;cursor:pointer' }, ['Нажми, чтобы вернуться']);
       cover.onclick = function () { hideScreen(false); }; document.body.appendChild(cover);
     }
     cover.style.display = on ? 'flex' : 'none';
   }
+  function toggleHide() { hideScreen(!cover || cover.style.display === 'none'); }
   var lastEsc = 0;
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || !c.boss) return;
     var t = Date.now(); if (t - lastEsc < 450) hideScreen(true); lastEsc = t;
   }, true);
-  function away(on) { if (document.body) document.body.style.filter = on && c.blurAway ? 'blur(18px)' : ''; }
+  function away(on) {
+    if (!document.body) return;
+    if (on && c.blurAway) document.body.style.filter = 'blur(18px)';
+    else if (on && c.dimInactive) document.body.style.filter = 'brightness(0.65)';
+    else document.body.style.filter = c.grayscaleUI ? 'grayscale(1)' : '';
+  }
   window.addEventListener('blur', function () { away(true); });
   window.addEventListener('focus', function () { away(false); });
 
   /* quick replies and text styles next to the message field */
   var caps = 'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ';
+  var EN_RU = { q:'й',w:'ц',e:'у',r:'к',t:'е',y:'н',u:'г',i:'ш',o:'щ',p:'з','[':'х',']':'ъ',a:'ф',s:'ы',d:'в',f:'а',g:'п',h:'р',j:'о',k:'л',l:'д',';':'ж',"'":'э',z:'я',x:'ч',c:'с',v:'м',b:'и',n:'т',m:'ь',',':'б','.':'ю',
+    Q:'Й',W:'Ц',E:'У',R:'К',T:'Е',Y:'Н',U:'Г',I:'Ш',O:'Щ',P:'З','{':'Х','}':'Ъ',A:'Ф',S:'Ы',D:'В',F:'А',G:'П',H:'Р',J:'О',K:'Л',L:'Д',':':'Ж','"':'Э',Z:'Я',X:'Ч',C:'С',V:'М',B:'И',N:'Т',M:'Ь','<':'Б','>':'Ю' };
   var STYLES = {
     'ᴍᴀʟᴇɴьᴋɪᴇ': function (s) { return s.replace(/[a-z]/g, function (x) { return caps[x.charCodeAt(0) - 97]; }); },
+    'ЗАГЛАВНЫЕ': function (s) { return s.toUpperCase(); },
+    'строчные': function (s) { return s.toLowerCase(); },
     'з а р я д к а': function (s) { return Array.from(s).join(' '); },
     'тоБмЕр': function (s) { return Array.from(s).map(function (x, i) { return i % 2 ? x.toUpperCase() : x.toLowerCase(); }).join(''); },
     'з̶а̶ч̶ё̶р̶к': function (s) { return Array.from(s).map(function (x) { return x + '\u0336'; }).join(''); },
+    'п̲о̲д̲ч̲ё̲р̲к': function (s) { return Array.from(s).map(function (x) { return x + '\u0332'; }).join(''); },
+    '«в кавычки»': function (s) { return '«' + s.trim() + '»'; },
+    'раскладка en→ru': function (s) { return Array.from(s).map(function (x) { return EN_RU[x] || x; }).join(''); },
     'наоборот': function (s) { return Array.from(s).reverse().join(''); }
   };
   function inputBox() { return document.querySelector('.chat-input .input-message-input[contenteditable="true"]'); }
@@ -615,6 +706,10 @@
   function fillQuick() {
     qm.textContent = '';
     c.quick.forEach(function (t) { qm.appendChild(item(t, function () { put(t); })); });
+    var now = new Date(), pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var stamp = pad2(now.getDate()) + '.' + pad2(now.getMonth() + 1) + '.' + now.getFullYear() + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+    qm.appendChild(item('🕒 ' + stamp, function () { put(stamp); }));
+    if (c.note && c.note.trim()) qm.appendChild(item('📝 Вставить заметку', function () { put(c.note.trim()); }));
     qm.appendChild(el('div', { style: 'margin:8px 0 2px;opacity:.6;font-size:13px' }, ['Переделать набранный текст']));
     Object.keys(STYLES).forEach(function (n) { qm.appendChild(item(n, function () { var b = inputBox(); if (b && b.textContent) put(STYLES[n](b.textContent), true); })); });
   }
@@ -689,9 +784,43 @@
     im.src = url;
   }
 
+  var focusEnd = 0, focusTick = 0;
+  function todayKey() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function countSent() {
+    var t = todayKey();
+    if (c.sentDate !== t) { c.sentDate = t; c.sentCount = 0; }
+    c.sentCount++; save();
+  }
+  function startFocus(mins) {
+    clearInterval(focusTick);
+    if (!mins) { focusEnd = 0; toast('Таймер остановлен'); U.rerender(); return; }
+    focusEnd = Date.now() + mins * 60000;
+    toast('Фокус на ' + mins + ' мин запущен');
+    focusTick = setInterval(function () {
+      if (!focusEnd) { clearInterval(focusTick); return; }
+      if (Date.now() >= focusEnd) {
+        focusEnd = 0; clearInterval(focusTick);
+        toast('⏰ Таймер фокуса завершён!');
+      }
+    }, 1000);
+    U.rerender();
+  }
+
   function render(panel) {
     panel.appendChild(el('div', { style: 'font-weight:800;margin:18px 0 4px;font-size:17px' }, ['Umbra Plus']));
+    var search = el('input', { placeholder: '🔎 Поиск по настройкам Umbra Plus…', style: INPUT + ';margin:6px 0' });
+    var groupsWrap = el('div', {});
+    search.oninput = function () {
+      var q = search.value.trim().toLowerCase();
+      Array.prototype.forEach.call(groupsWrap.children, function (d) {
+        var hit = !q || d.textContent.toLowerCase().indexOf(q) >= 0;
+        d.style.display = hit ? '' : 'none';
+        if (q && hit && d.tagName === 'DETAILS') d.open = true;
+      });
+    };
+    panel.appendChild(search);
     panel.appendChild(btn('✨ Магия: случайный вид', magic));
+    panel.appendChild(groupsWrap);
 
     var themes = Object.keys(THEMES).map(function (n) {
       var b = btn(n, function () { theme(n); }, true); b.style.background = THEMES[n][2]; b.style.color = THEMES[n][5]; b.style.border = '2px solid ' + THEMES[n][0]; return b;
@@ -701,35 +830,55 @@
       i.oninput = function () { c.colors[k[0]] = i.value; save(); apply(); };
       return el('label', { style: 'display:flex;justify-content:space-between;align-items:center;margin:5px 0' }, [k[1], i]);
     });
-    panel.appendChild(group('Темы и цвета', themes.concat(pickers, [btn('Вернуть цвета Telegram', function () { theme(null); }, true)])));
+    groupsWrap.appendChild(group('Темы и цвета (' + Object.keys(THEMES).length + ')', themes.concat(pickers, [btn('Вернуть цвета Telegram', function () { theme(null); }, true)])));
 
     var file = el('input', { type: 'file', accept: 'image/*', style: 'display:none' });
     file.onchange = function () { if (file.files[0]) wallpaper(file.files[0]); file.value = ''; };
-    panel.appendChild(group('Обои чата', [file, btn('Выбрать из галереи', function () { file.click(); }), btn('Убрать', function () { set('wall', ''); }, true),
+    groupsWrap.appendChild(group('Обои чата', [file, btn('Выбрать из галереи', function () { file.click(); }), btn('Убрать', function () { set('wall', ''); }, true),
       chk('Показывать мои обои', 'wallOn'), sld('Затемнение', 'wallDim', 0, 80), sld('Размытие', 'wallBlur', 0, 30)]));
 
-    panel.appendChild(group('Сообщения и шрифт', [
+    groupsWrap.appendChild(group('Сообщения и шрифт', [
       sld('Скругление', 'radius', -1, 28, function (v) { return v < 0 ? 'как было' : v + ' px'; }),
       sld('Плотность пузырей', 'bubbleOpacity', 30, 100, function (v) { return v + '%'; }),
       sld('Тень', 'bubbleShadow', 0, 24), sld('Рамка', 'bubbleBorder', 0, 4),
       sld('Размер текста', 'msgSize', 0, 28, function (v) { return v ? v + ' px' : 'как было'; }),
-      sld('Расстояние между буквами', 'letter', -5, 30), pick('Шрифт', 'font', Object.keys(FONTS))]));
+      sld('Расстояние между буквами', 'letter', -5, 30), pick('Шрифт', 'font', Object.keys(FONTS)),
+      chk('Аккуратные блоки кода (mono)', 'monoCode'), chk('Крупные одиночные эмодзи', 'bigEmoji')]));
 
     var ring = el('input', { type: 'color', value: c.ringColor }); ring.oninput = function () { set('ringColor', ring.value); };
-    panel.appendChild(group('Аватарки и список чатов', [pick('Форма аватарок', 'avatar', Object.keys(SHAPES)), chk('Кольцо вокруг', 'ring'),
-      el('label', {}, ['Цвет кольца ', ring]), chk('Чёрно-белые аватарки', 'avatarGray'), chk('Компактный список', 'compact'), chk('Крупные названия', 'bigTitles'), chk('Скрыть превью сообщений', 'noPreview')]));
+    groupsWrap.appendChild(group('Аватарки и интерфейс', [pick('Форма аватарок', 'avatar', Object.keys(SHAPES)), chk('Кольцо вокруг', 'ring'),
+      el('label', {}, ['Цвет кольца ', ring]), chk('Чёрно-белые аватарки', 'avatarGray'), chk('Компактный список', 'compact'), chk('Крупные названия', 'bigTitles'), chk('Скрыть превью сообщений', 'noPreview'),
+      chk('Скрыть полосу прокрутки', 'hideScroll'), chk('Плавная прокрутка', 'smoothScroll'), chk('Отзеркалить: чаты справа', 'mirrorChat'), chk('Чёрно-белый интерфейс', 'grayscaleUI')]));
 
-    panel.appendChild(group('Приватность от чужих глаз', [chk('Размыть текст сообщений', 'blurText'), chk('Размыть имена', 'blurNames'), chk('Размыть аватарки', 'blurAvatars'),
-      chk('Размыть фото и видео', 'blurMedia'), chk('Размыть превью в списке', 'blurList'), chk('Размыть всё, когда ушёл в другое окно', 'blurAway'), chk('Двойной Esc прячет экран', 'boss'),
+    groupsWrap.appendChild(group('Приватность от чужих глаз', [chk('Размыть текст сообщений', 'blurText'), chk('Размыть имена', 'blurNames'), chk('Размыть аватарки', 'blurAvatars'),
+      chk('Размыть фото и видео', 'blurMedia'), chk('Размыть превью в списке', 'blurList'), chk('Скрыть индикатор «печатает…»', 'hideTyping'),
+      chk('Размыть всё, когда ушёл в другое окно', 'blurAway'), chk('Затемнять окно без фокуса', 'dimInactive'), chk('Двойной Esc / Alt+P прячет экран', 'boss'),
+      btn('Спрятать экран сейчас', function () { toggleHide(); }, true),
       el('small', { style: 'display:block;opacity:.7' }, ['Наведи или задержи палец, чтобы увидеть.'])]));
 
     var list = c.quick.map(function (t, i) { return el('div', { style: 'display:flex;gap:6px;align-items:center;margin:4px 0' }, [el('span', { style: 'flex:1;word-break:break-word' }, [t]), btn('×', function () { c.quick.splice(i, 1); save(); U.rerender(); }, true)]); });
     var nq = el('textarea', { rows: 2, placeholder: 'Новый быстрый ответ', style: INPUT });
-    panel.appendChild(group('Быстрые ответы и стили текста', [chk('Кнопка ⚡ в чате', 'quickBtn')].concat(list, [nq, btn('Добавить', function () { if (nq.value.trim()) { c.quick.push(nq.value.trim()); save(); U.rerender(); } })])));
+    groupsWrap.appendChild(group('Быстрые ответы и стили текста', [chk('Кнопка ⚡ в чате', 'quickBtn')].concat(list, [nq, btn('Добавить', function () { if (nq.value.trim()) { c.quick.push(nq.value.trim()); save(); U.rerender(); } })])));
+
+    var noteArea = el('textarea', { rows: 4, placeholder: 'Личная заметка или черновик…', style: INPUT }); noteArea.value = c.note || '';
+    noteArea.oninput = function () { c.note = noteArea.value; save(); };
+    var sentToday = c.sentDate === todayKey() ? c.sentCount : 0;
+    groupsWrap.appendChild(group('Заметки и статистика', [
+      noteArea,
+      el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px' }, [
+        btn('Вставить в чат', function () { if (c.note && c.note.trim()) put(c.note.trim()); else toast('Заметка пуста'); }),
+        btn('Очистить', function () { c.note = ''; noteArea.value = ''; save(); }, true)]),
+      el('div', { style: 'margin-top:8px;opacity:.85' }, ['Отправлено сегодня (в этом браузере): ', el('b', {}, [String(sentToday)])]),
+      btn('Сбросить счётчик', function () { c.sentCount = 0; c.sentDate = todayKey(); save(); U.rerender(); }, true)]));
 
     var tc = el('input', { value: c.trailChar, maxlength: 4, style: INPUT }); tc.oninput = function () { set('trailChar', tc.value); };
-    panel.appendChild(group('Развлечения', [chk('Игра: лови падающее пальцем, 3 штуки = корзинка', 'game'),
-      el('div', {}, ['Собрано корзинок: ' + c.baskets]), chk('Шлейф за курсором', 'trail'), el('label', {}, ['Символ шлейфа', tc])]));
+    var rem = focusEnd ? Math.max(0, Math.ceil((focusEnd - Date.now()) / 60000)) + ' мин осталось' : 'не запущен';
+    groupsWrap.appendChild(group('Развлечения и фокус', [chk('Игра: лови падающее пальцем, 3 штуки = корзинка', 'game'),
+      el('div', {}, ['Собрано корзинок: ' + c.baskets]), chk('Шлейф за курсором', 'trail'), el('label', {}, ['Символ шлейфа', tc]),
+      el('div', { style: 'margin-top:8px;font-weight:700;color:#c23a78' }, ['Таймер фокуса: ' + rem]),
+      el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' }, [
+        btn('5 мин', function () { startFocus(5); }, true), btn('15 мин', function () { startFocus(15); }, true),
+        btn('25 мин', function () { startFocus(25); }, true), btn('Стоп', function () { startFocus(0); }, true)])]));
 
     var slots = [0, 1, 2, 3, 4].map(function (i) {
       return el('div', { style: 'display:flex;align-items:center;gap:6px' }, [el('span', { style: 'flex:1' }, ['Образ ' + (i + 1) + (c.slots[i] ? '' : ' (пусто)')]),
@@ -737,17 +886,17 @@
         btn('Надеть', function () { if (c.slots[i]) { useLook(c.slots[i]); U.rerender(); } else toast('Пусто'); })]);
     });
     var code = el('textarea', { rows: 3, placeholder: 'Код оформления', style: INPUT });
-    panel.appendChild(group('Мои образы и обмен', slots.concat([code,
+    groupsWrap.appendChild(group('Мои образы и обмен', slots.concat([code,
       btn('Получить мой код', function () { code.value = btoa(unescape(encodeURIComponent(JSON.stringify(look())))); code.select(); }, true),
       btn('Применить код', function () { try { useLook(JSON.parse(decodeURIComponent(escape(atob(code.value.trim()))))); U.rerender(); toast('Готово'); } catch (e) { toast('Код не подошёл'); } })])));
 
     var area = el('textarea', { rows: 5, placeholder: '.bubble-content { ... }', style: INPUT + ';font:13px monospace' }); area.value = c.css;
-    panel.appendChild(group('Свой CSS (для продвинутых)', [area, btn('Применить', function () { set('css', area.value); }), btn('Очистить', function () { area.value = ''; set('css', ''); }, true),
+    groupsWrap.appendChild(group('Свой CSS (для продвинутых)', [area, btn('Применить', function () { set('css', area.value); }), btn('Очистить', function () { area.value = ''; set('css', ''); }, true),
       el('small', { style: 'display:block;opacity:.7' }, ['Вставляй только тот CSS, который понимаешь или которому доверяешь.'])]));
-    panel.appendChild(btn('Сбросить Umbra Plus', function () { c = Object.assign({}, DEF, { colors: {}, quick: c.quick, slots: c.slots }); save(); apply(); U.rerender(); }, true));
+    panel.appendChild(btn('Сбросить Umbra Plus', function () { c = Object.assign({}, DEF, { colors: {}, quick: c.quick, slots: c.slots, note: c.note }); save(); apply(); U.rerender(); }, true));
   }
 
-  window.__umbraPlus = { render: render, dump: function () { return c; }, restore: function (d) { if (d) { c = Object.assign({}, DEF, d); save(); apply(); } } };
+  window.__umbraPlus = { render: render, toggleHide: toggleHide, countSent: countSent, dump: function () { return c; }, restore: function (d) { if (d) { c = Object.assign({}, DEF, d); save(); apply(); } } };
   var queued = false;
   function start() {
     apply();

@@ -52,12 +52,40 @@ object TextTools {
         }
     }
 
+    private val zwRe = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2060\\uFEFF]")
+    private val spaceCommaRe = Regex("([,;:])(?=[^\\s\\d,;:])")
+    private val repeatBangRe = Regex("!{2,}")
+    private val repeatAskRe = Regex("\\?{2,}")
+
+    fun stripInvisible(text: String): String =
+        mapOutside(text) { it.replace(zwRe, "") }
+
+    fun autoCap(text: String): String {
+        val idx = text.indexOfFirst { !it.isWhitespace() }
+        if (idx < 0 || !text[idx].isLowerCase()) return text
+        return text.substring(0, idx) + text[idx].uppercaseChar() + text.substring(idx + 1)
+    }
+
+    fun spaceComma(text: String): String =
+        mapOutside(text) { it.replace(spaceCommaRe, "$1 ") }
+
+    fun repeatPunct(text: String): String =
+        mapOutside(text) { it.replace(repeatBangRe, "!").replace(repeatAskRe, "?") }
+
     fun apply(text: String, p: Prefs): String {
+        if (text.isNotBlank()) p.sentCount += 1
         if (text.startsWith("/")) return text
         var t = text
+        if (p.stripInvisible) t = stripInvisible(t)
         if (p.antiCaps) t = antiCaps(t)
+        if (p.autoCap) t = autoCap(t)
         if (p.tidySpaces) t = tidySpaces(t)
+        if (p.spaceComma) t = spaceComma(t)
+        if (p.repeatPunct) t = repeatPunct(t)
         if (p.smartPunctuation) t = smartPunctuation(t)
+        if (p.autoSign && p.autoSignText.isNotBlank() && t.isNotBlank() && !t.contains(p.autoSignText)) {
+            t = "$t\n${p.autoSignText}"
+        }
         return t
     }
 }
