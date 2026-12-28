@@ -45,6 +45,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Td.start(this)
         val prefs = Prefs(this)
+        if (prefs.secureScreen) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        if (prefs.keepScreenOn) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         val repo = Repo(prefs)
         setContent {
             val dark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -640,6 +646,16 @@ private fun SettingsScreen(prefs: Prefs, onMyProfile: () -> Unit, onBack: () -> 
     var tidy by remember { mutableStateOf(prefs.tidySpaces) }
     var smart by remember { mutableStateOf(prefs.smartPunctuation) }
     var caps by remember { mutableStateOf(prefs.antiCaps) }
+    var stripZw by remember { mutableStateOf(prefs.stripInvisible) }
+    var autoCap by remember { mutableStateOf(prefs.autoCap) }
+    var spaceComma by remember { mutableStateOf(prefs.spaceComma) }
+    var repeatPunct by remember { mutableStateOf(prefs.repeatPunct) }
+    var autoSign by remember { mutableStateOf(prefs.autoSign) }
+    var signText by remember { mutableStateOf(prefs.autoSignText) }
+    var secure by remember { mutableStateOf(prefs.secureScreen) }
+    var keepOn by remember { mutableStateOf(prefs.keepScreenOn) }
+    var notes by remember { mutableStateOf(prefs.notes) }
+    var sentCount by remember { mutableIntStateOf(prefs.sentCount) }
     var delay by remember { mutableStateOf(prefs.sendDelaySeconds.toFloat()) }
     var loggingOut by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -669,14 +685,44 @@ private fun SettingsScreen(prefs: Prefs, onMyProfile: () -> Unit, onBack: () -> 
             Toggle("Keep deleted messages", "Deleted messages stay in the chat with a mark", keep) {
                 keep = it; prefs.keepDeleted = it
             }
+            Toggle("Block screenshots", "FLAG_SECURE (applies after restart)", secure) {
+                secure = it; prefs.secureScreen = it
+            }
+            Toggle("Keep screen on", "Stay awake while Umbra is open (restart)", keepOn) {
+                keepOn = it; prefs.keepScreenOn = it
+            }
             Toggle("Tidy spaces", "Double spaces and extra blank lines are removed", tidy) {
                 tidy = it; prefs.tidySpaces = it
+            }
+            Toggle("Space after comma", "Adds a space after , ; : when missing", spaceComma) {
+                spaceComma = it; prefs.spaceComma = it
+            }
+            Toggle("Collapse repeated ! and ?", "!!!! → !, ???? → ?", repeatPunct) {
+                repeatPunct = it; prefs.repeatPunct = it
             }
             Toggle("Smart punctuation", "... → …, a - b → a — b", smart) {
                 smart = it; prefs.smartPunctuation = it
             }
             Toggle("Anti-caps", "HELLO ALL → Hello all", caps) {
                 caps = it; prefs.antiCaps = it
+            }
+            Toggle("Auto-capitalize", "Capitalize the first letter", autoCap) {
+                autoCap = it; prefs.autoCap = it
+            }
+            Toggle("Strip invisible chars", "Removes zero-width unicode characters", stripZw) {
+                stripZw = it; prefs.stripInvisible = it
+            }
+            Toggle("Auto-signature", "Append your signature to outgoing messages", autoSign) {
+                autoSign = it; prefs.autoSign = it
+            }
+            if (autoSign) {
+                OutlinedTextField(
+                    value = signText,
+                    onValueChange = { signText = it; prefs.autoSignText = it },
+                    label = { Text("Signature text") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                )
             }
             PluginsSection(prefs)
             Column(Modifier.padding(16.dp)) {
@@ -690,6 +736,20 @@ private fun SettingsScreen(prefs: Prefs, onMyProfile: () -> Unit, onBack: () -> 
                 )
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Text("Notes & stats", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it; prefs.notes = it },
+                label = { Text("Local scratchpad") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            ListItem(
+                headlineContent = { Text("Messages sent") },
+                supportingContent = { Text("$sentCount (tap to reset)") },
+                modifier = Modifier.clickable { sentCount = 0; prefs.sentCount = 0 }
+            )
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Theme", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             for ((id, label) in Themes.all) {
                 ListItem(
@@ -698,7 +758,7 @@ private fun SettingsScreen(prefs: Prefs, onMyProfile: () -> Unit, onBack: () -> 
                     modifier = Modifier.clickable { prefs.theme = id }
                 )
             }
-            if (prefs.theme == Themes.SNOW || prefs.theme == Themes.RAIN || prefs.theme == Themes.BUBBLES || prefs.theme == Themes.LIGHTNING) {
+            if (Themes.isAnimated(prefs.theme)) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Amount: ${prefs.themeAmount}")
                     Slider(

@@ -584,8 +584,57 @@ public final class UmbraTweaks {
                 return Typeface.MONOSPACE;
             case 3:
                 return Typeface.create("sans-serif-condensed", Typeface.NORMAL);
+            case 4:
+                return Typeface.create("sans-serif-light", Typeface.NORMAL);
+            case 5:
+                return Typeface.DEFAULT_BOLD;
+            case 6:
+                return Typeface.create(Typeface.SERIF, Typeface.ITALIC);
             default:
                 return null;
+        }
+    }
+
+    public static String signature() {
+        SharedPreferences p = prefs();
+        return p == null ? "" : p.getString("sign_text", "");
+    }
+
+    public static void setSignature(String value) {
+        SharedPreferences p = prefs();
+        if (p != null) {
+            p.edit().putString("sign_text", value == null ? "" : value.trim()).apply();
+        }
+    }
+
+    public static String notes() {
+        SharedPreferences p = prefs();
+        return p == null ? "" : p.getString("umbra_notes", "");
+    }
+
+    public static void setNotes(String value) {
+        SharedPreferences p = prefs();
+        if (p != null) {
+            p.edit().putString("umbra_notes", value == null ? "" : value).apply();
+        }
+    }
+
+    public static int sentCount() {
+        SharedPreferences p = prefs();
+        return p == null ? 0 : p.getInt("sent_count", 0);
+    }
+
+    public static void resetSentCount() {
+        SharedPreferences p = prefs();
+        if (p != null) {
+            p.edit().putInt("sent_count", 0).apply();
+        }
+    }
+
+    public static void resetAll() {
+        SharedPreferences p = prefs();
+        if (p != null) {
+            p.edit().clear().apply();
         }
     }
 
@@ -606,6 +655,10 @@ public final class UmbraTweaks {
     private static final Pattern CAPS = Pattern.compile("\\p{Lu}{4,}");
     private static final Pattern SPACES = Pattern.compile("(?<=\\S)[ \\t]{2,}");
     private static final Pattern SPACE_BEFORE_MARK = Pattern.compile(" +(?=[,.!?;:]+(\\s|$))");
+    private static final Pattern SPACE_AFTER_COMMA = Pattern.compile("([,;:])(?=[^\\s\\d,;:])");
+    private static final Pattern REPEAT_BANG = Pattern.compile("!{2,}");
+    private static final Pattern REPEAT_ASK = Pattern.compile("\\?{2,}");
+    private static final Pattern ZW_CHARS = Pattern.compile("[\\u200B-\\u200F\\u202A-\\u202E\\u2060\\uFEFF]");
     private static final Pattern DOTS = Pattern.compile("(?<!\\.)\\.\\.\\.(?!\\.)");
     private static final Pattern DASH = Pattern.compile("(?<= )(--|-)(?= )");
     private static final Pattern QUOTES = Pattern.compile("\"([^\"\\n]+)\"");
@@ -639,12 +692,25 @@ public final class UmbraTweaks {
         }
     }
 
-    /** Anti-caps, tidy spaces and smart punctuation for an outgoing text. Formatting spans are kept. */
+    /** Anti-caps, tidy spaces, smart punctuation, zero-width stripping, and auto-signature. Formatting spans are kept. */
     public static CharSequence fix(CharSequence text) {
+        if (text != null && text.length() > 0) {
+            SharedPreferences p = prefs();
+            if (p != null) {
+                p.edit().putInt("sent_count", p.getInt("sent_count", 0) + 1).apply();
+            }
+        }
         boolean caps = is("anti_caps");
+        boolean autoCap = is("auto_cap");
         boolean tidy = is("tidy_spaces");
+        boolean spaceComma = is("space_comma");
+        boolean repeatPunct = is("repeat_punct");
+        boolean stripZw = is("strip_zw");
         boolean punctuation = is("smart_punct");
-        if (text == null || !(caps || tidy || punctuation) || TextUtils.indexOf(text, '`') >= 0) {
+        boolean autoSign = is("auto_sign");
+        String sign = autoSign ? signature() : "";
+        boolean hasSign = autoSign && !sign.isEmpty();
+        if (text == null || !(caps || autoCap || tidy || spaceComma || repeatPunct || stripZw || punctuation || hasSign) || TextUtils.indexOf(text, '`') >= 0) {
             return text;
         }
         char[] chars = text.toString().toCharArray();
@@ -660,13 +726,33 @@ public final class UmbraTweaks {
                 }
             }
         }
+        if (autoCap && chars.length > 0) {
+            for (int i = 0; i < chars.length; i++) {
+                if (!Character.isWhitespace(chars[i])) {
+                    if (Character.isLowerCase(chars[i])) {
+                        chars[i] = Character.toUpperCase(chars[i]);
+                    }
+                    break;
+                }
+            }
+        }
         SpannableStringBuilder out = new SpannableStringBuilder(new String(chars));
         if (text instanceof Spanned) {
             TextUtils.copySpansFrom((Spanned) text, 0, text.length(), Object.class, out, 0);
         }
+        if (stripZw) {
+            replaceAll(out, ZW_CHARS, "");
+        }
         if (tidy) {
             replaceAll(out, SPACES, " ");
             replaceAll(out, SPACE_BEFORE_MARK, "");
+        }
+        if (spaceComma) {
+            replaceAll(out, SPACE_AFTER_COMMA, "$1 ");
+        }
+        if (repeatPunct) {
+            replaceAll(out, REPEAT_BANG, "!");
+            replaceAll(out, REPEAT_ASK, "?");
         }
         if (punctuation) {
             replaceAll(out, DOTS, "\u2026");
@@ -680,6 +766,9 @@ public final class UmbraTweaks {
                     out.replace(m.start(), m.start() + 1, "\u00ab");
                 }
             }
+        }
+        if (hasSign && out.toString().trim().length() > 0 && !out.toString().contains(sign)) {
+            out.append("\n").append(sign);
         }
         return out;
     }
@@ -712,7 +801,7 @@ import app.umbra.UmbraTweaks;
 public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
 
     private static final int PICK_IMAGE = 7421;
-    private static final String[] FONTS = {"Обычный", "С засечками", "Моноширинный", "Узкий"};
+    private static final String[] FONTS = {"Обычный", "С засечками", "Моноширинный", "Узкий", "Тонкий", "Жирный", "Курсив (serif)"};
 
     private final int titleRow = rowId++;
     private final int fontRow = rowId++;
@@ -723,8 +812,16 @@ public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
     private final int confirmStickerRow = rowId++;
     private final int confirmGifRow = rowId++;
     private final int antiCapsRow = rowId++;
+    private final int autoCapRow = rowId++;
     private final int tidyRow = rowId++;
+    private final int spaceCommaRow = rowId++;
+    private final int repeatPunctRow = rowId++;
     private final int punctRow = rowId++;
+    private final int stripZwRow = rowId++;
+    private final int autoSignRow = rowId++;
+    private final int signTextRow = rowId++;
+    private final int notesRow = rowId++;
+    private final int sentCountRow = rowId++;
     private final int poppiesRow = rowId++;
     private final int opacityRow = rowId++;
     private final int pickRow = rowId++;
@@ -733,6 +830,7 @@ public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
     private final int sizeRow = rowId++;
     private final int speedRow = rowId++;
     private final int countRow = rowId++;
+    private final int resetAllRow = rowId++;
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
@@ -752,9 +850,21 @@ public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asCheck(confirmStickerRow, "Спрашивать перед стикером").setChecked(UmbraTweaks.is("confirm_sticker")));
         items.add(UItem.asCheck(confirmGifRow, "Спрашивать перед GIF").setChecked(UmbraTweaks.is("confirm_gif")));
         items.add(UItem.asCheck(antiCapsRow, "Анти-капс", "СЛОВА ЗАГЛАВНЫМИ станут обычными").setChecked(UmbraTweaks.is("anti_caps")));
+        items.add(UItem.asCheck(autoCapRow, "Начинать с заглавной буквы").setChecked(UmbraTweaks.is("auto_cap")));
         items.add(UItem.asCheck(tidyRow, "Убирать лишние пробелы").setChecked(UmbraTweaks.is("tidy_spaces")));
+        items.add(UItem.asCheck(spaceCommaRow, "Пробел после запятой и двоеточия").setChecked(UmbraTweaks.is("space_comma")));
+        items.add(UItem.asCheck(repeatPunctRow, "Сжимать повторяющиеся ! и ?").setChecked(UmbraTweaks.is("repeat_punct")));
         items.add(UItem.asCheck(punctRow, "Умная пунктуация", "… — «кавычки»").setChecked(UmbraTweaks.is("smart_punct")));
+        items.add(UItem.asCheck(stripZwRow, "Удалять невидимые символы").setChecked(UmbraTweaks.is("strip_zw")));
+        items.add(UItem.asCheck(autoSignRow, "Автоподпись к сообщениям").setChecked(UmbraTweaks.is("auto_sign")));
+        items.add(TextSettingsCellFactory.of(signTextRow, "Текст автоподписи", UmbraTweaks.signature().isEmpty() ? "не задан" : UmbraTweaks.signature()));
         items.add(UItem.asShadow(null));
+
+        items.add(UItem.asHeader("Заметки и статистика"));
+        String n = UmbraTweaks.notes().trim();
+        items.add(TextSettingsCellFactory.of(notesRow, "Мои заметки", n.isEmpty() ? "пусто" : (n.length() > 24 ? n.substring(0, 24) + "…" : n)));
+        items.add(TextSettingsCellFactory.of(sentCountRow, "Отправлено сообщений", String.valueOf(UmbraTweaks.sentCount())));
+        items.add(UItem.asShadow("Нажмите на счётчик, чтобы сбросить"));
 
         items.add(UItem.asHeader("Маки и Умби"));
         items.add(UItem.asCheck(poppiesRow, "Тема «Маки»", "Розовые маки падают по всему экрану, интерфейс розовеет, по краям цветы. Три пойманных мака собираются в букет").setChecked(UmbraPoppies.isEnabled()));
@@ -767,6 +877,7 @@ public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
         items.add(TextSettingsCellFactory.of(sizeRow, "Размер", UmbraPoppies.sizePercent() + "%"));
         items.add(TextSettingsCellFactory.of(speedRow, "Скорость", UmbraPoppies.speedPercent() + "%"));
         items.add(TextSettingsCellFactory.of(countRow, "Количество", String.valueOf(UmbraPoppies.count())));
+        items.add(TextSettingsCellFactory.of(resetAllRow, "Сбросить настройки Umbra"));
         items.add(UItem.asShadow("Ещё около сотни настроек: Настройки → Настройки Neko"));
     }
 
@@ -800,7 +911,11 @@ public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
     protected void onItemClick(UItem item, View view, int position, float x, float y) {
         int id = item.id;
         if (id == titleRow) {
-            editTitle();
+            editTextDialog("Название на главном экране", "Umbra", UmbraTweaks.customTitle(), true, value -> {
+                UmbraTweaks.setCustomTitle(value);
+                listView.adapter.update(false);
+                showRestartBulletin();
+            });
         } else if (id == fontRow) {
             showPopup(new ArrayList<>(Arrays.asList(FONTS)), fontIndex(), item, view, i -> {
                 UmbraTweaks.setMessageFont(i);
@@ -823,10 +938,33 @@ public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
             flip("confirm_gif", item, view);
         } else if (id == antiCapsRow) {
             flip("anti_caps", item, view);
+        } else if (id == autoCapRow) {
+            flip("auto_cap", item, view);
         } else if (id == tidyRow) {
             flip("tidy_spaces", item, view);
+        } else if (id == spaceCommaRow) {
+            flip("space_comma", item, view);
+        } else if (id == repeatPunctRow) {
+            flip("repeat_punct", item, view);
         } else if (id == punctRow) {
             flip("smart_punct", item, view);
+        } else if (id == stripZwRow) {
+            flip("strip_zw", item, view);
+        } else if (id == autoSignRow) {
+            flip("auto_sign", item, view);
+        } else if (id == signTextRow) {
+            editTextDialog("Текст автоподписи", "— Umbra", UmbraTweaks.signature(), true, value -> {
+                UmbraTweaks.setSignature(value);
+                listView.adapter.update(false);
+            });
+        } else if (id == notesRow) {
+            editTextDialog("Мои заметки", "Черновик или напоминание…", UmbraTweaks.notes(), false, value -> {
+                UmbraTweaks.setNotes(value);
+                listView.adapter.update(false);
+            });
+        } else if (id == sentCountRow) {
+            UmbraTweaks.resetSentCount();
+            listView.adapter.update(false);
         } else if (id == poppiesRow) {
             UmbraPoppies.setEnabled(!UmbraPoppies.isEnabled());
             check(UmbraPoppies.isEnabled(), item, view);
@@ -848,6 +986,17 @@ public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
             choose(item, view, new int[]{40, 70, 100, 150, 250}, UmbraPoppies.speedPercent(), "%", UmbraPoppies::setSpeedPercent);
         } else if (id == countRow) {
             choose(item, view, new int[]{2, 5, 9, 15, 30}, UmbraPoppies.count(), "", UmbraPoppies::setCount);
+        } else if (id == resetAllRow && getParentActivity() != null) {
+            new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                    .setTitle("Сбросить все настройки Umbra?")
+                    .setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
+                        UmbraTweaks.resetAll();
+                        UmbraPoppies.rebuild();
+                        listView.adapter.update(false);
+                        showRestartBulletin();
+                    })
+                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                    .show();
         }
     }
 
@@ -866,26 +1015,26 @@ public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
         });
     }
 
-    private void editTitle() {
+    private void editTextDialog(String title, String hint, String current, boolean singleLine, java.util.function.Consumer<String> save) {
         if (getParentActivity() == null) {
             return;
         }
         EditText input = new EditText(getParentActivity());
-        input.setSingleLine(true);
-        input.setText(UmbraTweaks.customTitle());
-        input.setHint("Umbra");
+        input.setSingleLine(singleLine);
+        if (!singleLine) {
+            input.setMinLines(4);
+            input.setGravity(Gravity.TOP | Gravity.START);
+        }
+        input.setText(current);
+        input.setHint(hint);
         input.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         input.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
         FrameLayout holder = new FrameLayout(getParentActivity());
         holder.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 22, 0, 22, 0));
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-        builder.setTitle("Название на главном экране");
+        builder.setTitle(title);
         builder.setView(holder);
-        builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
-            UmbraTweaks.setCustomTitle(input.getText().toString());
-            listView.adapter.update(false);
-            showRestartBulletin();
-        });
+        builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> save.accept(input.getText().toString()));
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         showDialog(builder.create());
     }
