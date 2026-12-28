@@ -500,116 +500,446 @@ public final class UmbraPoppies {
 """)
 
 launch = "TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java"
-settings = "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoAppearanceSettingsActivity.java"
+# A kept chat opens with its saved messages instead of a "can't open this chat" dialog.
+chat_activity = "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java"
+edit(chat_activity, "                int reason = (Integer) args[1];\n                if (getParentActivity() == null || closeChatDialog != null) {",
+     "                int reason = (Integer) args[1];\n                if (app.umbra.KeepKicked.keep(currentChat)) {\n                    loading = false;\n                    showProgressView(false);\n                    return;\n                }\n                if (getParentActivity() == null || closeChatDialog != null) {")
 
-edit(launch, "    protected void onResume() {\n", "    protected void onResume() {\n        app.umbra.UmbraPoppies.attach(this);\n")
-edit(settings, "    private final int strokeOnViewsRow = rowId++;\n",
-     "    private final int strokeOnViewsRow = rowId++;\n"
-     "    private final int umbraPoppiesRow = rowId++;\n"
-     "    private final int umbraPoppyOpacityRow = rowId++;\n"
-     "    private final int umbraPickRow = rowId++;\n"
-     "    private final int umbraResetPicRow = rowId++;\n"
-     "    private final int umbraUmbiRow = rowId++;\n"
-     "    private final int umbraSizeRow = rowId++;\n"
-     "    private final int umbraSpeedRow = rowId++;\n"
-     "    private final int umbraCountRow = rowId++;\n"
-     "    private final int umbraKeepKickedRow = rowId++;\n")
-edit(settings, "        items.add(UItem.asShadow(null));\n\n    }\n\n    @Override\n    protected void onItemClick",
-     """        items.add(UItem.asShadow(null));
+# ---- Extra settings popular in other clients: title, message font, privacy, send confirmations, text fixes ----
+(java / "UmbraTweaks.java").write_text(r"""package app.umbra;
 
-        items.add(UItem.asHeader("Umbra"));
-        items.add(UItem.asCheck(umbraPoppiesRow, "Тема «Маки»", "Розовые маки падают по всему экрану, интерфейс розовеет, по краям цветы. Нажимай на маки: три пойманных собираются в букет").setChecked(app.umbra.UmbraPoppies.isEnabled()));
-        items.add(TextSettingsCellFactory.of(umbraPoppyOpacityRow, "Прозрачность маков", app.umbra.UmbraPoppies.opacity() + "%"));
-        items.add(TextSettingsCellFactory.of(umbraPickRow, "Что падает: выбрать из галереи", app.umbra.UmbraPoppies.hasCustom() ? "своя картинка" : "маки"));
-        items.add(TextSettingsCellFactory.of(umbraUmbiRow, "Пусть падает Умби", ""));
-        if (app.umbra.UmbraPoppies.hasCustom()) {
-            items.add(TextSettingsCellFactory.of(umbraResetPicRow, "Вернуть маки", ""));
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class UmbraTweaks {
+    private UmbraTweaks() {
+    }
+
+    private static SharedPreferences prefs() {
+        Context context = ApplicationLoader.applicationContext;
+        return context == null ? null : context.getSharedPreferences("umbra", Context.MODE_PRIVATE);
+    }
+
+    public static boolean is(String key) {
+        SharedPreferences p = prefs();
+        return p != null && p.getBoolean(key, false);
+    }
+
+    public static void toggle(String key) {
+        SharedPreferences p = prefs();
+        if (p != null) {
+            p.edit().putBoolean(key, !p.getBoolean(key, false)).apply();
         }
-        items.add(TextSettingsCellFactory.of(umbraSizeRow, "Размер", app.umbra.UmbraPoppies.sizePercent() + "%"));
-        items.add(TextSettingsCellFactory.of(umbraSpeedRow, "Скорость", app.umbra.UmbraPoppies.speedPercent() + "%"));
-        items.add(TextSettingsCellFactory.of(umbraCountRow, "Количество", String.valueOf(app.umbra.UmbraPoppies.count())));
-        items.add(UItem.asCheck(umbraKeepKickedRow, "Хранить чаты, откуда кикнули", "Чат остаётся в списке с уже сохранёнными сообщениями").setChecked(app.umbra.KeepKicked.enabled()));
+    }
+
+    public static String customTitle() {
+        SharedPreferences p = prefs();
+        return p == null ? "" : p.getString("title", "");
+    }
+
+    public static void setCustomTitle(String value) {
+        SharedPreferences p = prefs();
+        if (p != null) {
+            p.edit().putString("title", value == null ? "" : value.trim()).apply();
+        }
+    }
+
+    public static String title(String fallback) {
+        String value = customTitle();
+        return value.isEmpty() ? fallback : value;
+    }
+
+    public static int messageFont() {
+        SharedPreferences p = prefs();
+        return p == null ? 0 : p.getInt("msg_font", 0);
+    }
+
+    public static void setMessageFont(int value) {
+        SharedPreferences p = prefs();
+        if (p != null) {
+            p.edit().putInt("msg_font", value).apply();
+        }
+    }
+
+    public static Typeface messageTypeface() {
+        switch (messageFont()) {
+            case 1:
+                return Typeface.SERIF;
+            case 2:
+                return Typeface.MONOSPACE;
+            case 3:
+                return Typeface.create("sans-serif-condensed", Typeface.NORMAL);
+            default:
+                return null;
+        }
+    }
+
+    public static void confirm(Context context, String key, String title, Theme.ResourcesProvider resources, Runnable send) {
+        if (!is(key) || context == null) {
+            send.run();
+            return;
+        }
+        new AlertDialog.Builder(context, resources)
+                .setTitle(title)
+                .setPositiveButton(LocaleController.getString(R.string.Send), (dialog, which) -> send.run())
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private static final Pattern TOKEN = Pattern.compile("\\S+");
+    private static final Pattern DOMAIN = Pattern.compile("[\\p{L}\\p{N}]\\.\\p{L}{2,}");
+    private static final Pattern CAPS = Pattern.compile("\\p{Lu}{4,}");
+    private static final Pattern SPACES = Pattern.compile("(?<=\\S)[ \\t]{2,}");
+    private static final Pattern SPACE_BEFORE_MARK = Pattern.compile(" +(?=[,.!?;:]+(\\s|$))");
+    private static final Pattern DOTS = Pattern.compile("(?<!\\.)\\.\\.\\.(?!\\.)");
+    private static final Pattern DASH = Pattern.compile("(?<= )(--|-)(?= )");
+    private static final Pattern QUOTES = Pattern.compile("\"([^\"\\n]+)\"");
+
+    /** Marks links, mentions, hashtags and commands so the fixes below leave them alone. */
+    private static boolean[] untouchable(String text) {
+        boolean[] keep = new boolean[text.length()];
+        Matcher m = TOKEN.matcher(text);
+        while (m.find()) {
+            String t = m.group();
+            if (t.contains("://") || t.indexOf('@') >= 0 || t.indexOf('/') >= 0 || t.indexOf('#') >= 0
+                    || t.startsWith("$") || DOMAIN.matcher(t).find()) {
+                Arrays.fill(keep, m.start(), m.end(), true);
+            }
+        }
+        return keep;
+    }
+
+    private static void replaceAll(SpannableStringBuilder out, Pattern pattern, String replacement) {
+        String text = out.toString();
+        boolean[] keep = untouchable(text);
+        Matcher m = pattern.matcher(text);
+        ArrayList<int[]> found = new ArrayList<>();
+        while (m.find()) {
+            if (!keep[m.start()]) {
+                found.add(new int[]{m.start(), m.end()});
+            }
+        }
+        for (int i = found.size() - 1; i >= 0; i--) {
+            out.replace(found.get(i)[0], found.get(i)[1], replacement);
+        }
+    }
+
+    /** Anti-caps, tidy spaces and smart punctuation for an outgoing text. Formatting spans are kept. */
+    public static CharSequence fix(CharSequence text) {
+        boolean caps = is("anti_caps");
+        boolean tidy = is("tidy_spaces");
+        boolean punctuation = is("smart_punct");
+        if (text == null || !(caps || tidy || punctuation) || TextUtils.indexOf(text, '`') >= 0) {
+            return text;
+        }
+        char[] chars = text.toString().toCharArray();
+        if (caps) {
+            String source = new String(chars);
+            boolean[] keep = untouchable(source);
+            Matcher m = CAPS.matcher(source);
+            while (m.find()) {
+                if (!keep[m.start()]) {
+                    for (int i = m.start(); i < m.end(); i++) {
+                        chars[i] = Character.toLowerCase(chars[i]);
+                    }
+                }
+            }
+        }
+        SpannableStringBuilder out = new SpannableStringBuilder(new String(chars));
+        if (text instanceof Spanned) {
+            TextUtils.copySpansFrom((Spanned) text, 0, text.length(), Object.class, out, 0);
+        }
+        if (tidy) {
+            replaceAll(out, SPACES, " ");
+            replaceAll(out, SPACE_BEFORE_MARK, "");
+        }
+        if (punctuation) {
+            replaceAll(out, DOTS, "\u2026");
+            replaceAll(out, DASH, "\u2014");
+            String source = out.toString();
+            boolean[] keep = untouchable(source);
+            Matcher m = QUOTES.matcher(source);
+            while (m.find()) {
+                if (!keep[m.start()] && !keep[m.end() - 1]) {
+                    out.replace(m.end() - 1, m.end(), "\u00bb");
+                    out.replace(m.start(), m.start() + 1, "\u00ab");
+                }
+            }
+        }
+        return out;
+    }
+}
+""")
+
+(root / "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/UmbraSettingsActivity.java").write_text(r"""package tw.nekomimi.nekogram.settings;
+
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+
+import app.umbra.KeepKicked;
+import app.umbra.UmbraPoppies;
+import app.umbra.UmbraTweaks;
+
+public class UmbraSettingsActivity extends BaseNekoSettingsActivity {
+
+    private static final int PICK_IMAGE = 7421;
+    private static final String[] FONTS = {"Обычный", "С засечками", "Моноширинный", "Узкий"};
+
+    private final int titleRow = rowId++;
+    private final int fontRow = rowId++;
+    private final int keepScreenRow = rowId++;
+    private final int secureRow = rowId++;
+    private final int hidePhoneRow = rowId++;
+    private final int keepKickedRow = rowId++;
+    private final int confirmStickerRow = rowId++;
+    private final int confirmGifRow = rowId++;
+    private final int antiCapsRow = rowId++;
+    private final int tidyRow = rowId++;
+    private final int punctRow = rowId++;
+    private final int poppiesRow = rowId++;
+    private final int opacityRow = rowId++;
+    private final int pickRow = rowId++;
+    private final int umbiRow = rowId++;
+    private final int resetPictureRow = rowId++;
+    private final int sizeRow = rowId++;
+    private final int speedRow = rowId++;
+    private final int countRow = rowId++;
+
+    @Override
+    protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        items.add(UItem.asHeader("Вид"));
+        items.add(TextSettingsCellFactory.of(titleRow, "Название на главном экране", UmbraTweaks.title("Umbra")));
+        items.add(TextSettingsCellFactory.of(fontRow, "Шрифт сообщений", FONTS[fontIndex()]));
+        items.add(UItem.asCheck(keepScreenRow, "Не гасить экран в чате").setChecked(UmbraTweaks.is("keep_screen_on")));
+        items.add(UItem.asShadow("Название и шрифт меняются после перезапуска приложения"));
+
+        items.add(UItem.asHeader("Приватность"));
+        items.add(UItem.asCheck(secureRow, "Запретить скриншоты", "Экран приложения не виден и в списке запущенных. После перезапуска").setChecked(UmbraTweaks.is("secure_screen")));
+        items.add(UItem.asCheck(hidePhoneRow, "Скрыть свой номер в настройках").setChecked(UmbraTweaks.is("hide_phone")));
+        items.add(UItem.asCheck(keepKickedRow, "Хранить чаты, откуда кикнули", "Чат остаётся в списке с уже сохранёнными сообщениями").setChecked(KeepKicked.enabled()));
         items.add(UItem.asShadow(null));
 
+        items.add(UItem.asHeader("Отправка"));
+        items.add(UItem.asCheck(confirmStickerRow, "Спрашивать перед стикером").setChecked(UmbraTweaks.is("confirm_sticker")));
+        items.add(UItem.asCheck(confirmGifRow, "Спрашивать перед GIF").setChecked(UmbraTweaks.is("confirm_gif")));
+        items.add(UItem.asCheck(antiCapsRow, "Анти-капс", "СЛОВА ЗАГЛАВНЫМИ станут обычными").setChecked(UmbraTweaks.is("anti_caps")));
+        items.add(UItem.asCheck(tidyRow, "Убирать лишние пробелы").setChecked(UmbraTweaks.is("tidy_spaces")));
+        items.add(UItem.asCheck(punctRow, "Умная пунктуация", "… — «кавычки»").setChecked(UmbraTweaks.is("smart_punct")));
+        items.add(UItem.asShadow(null));
+
+        items.add(UItem.asHeader("Маки и Умби"));
+        items.add(UItem.asCheck(poppiesRow, "Тема «Маки»", "Розовые маки падают по всему экрану, интерфейс розовеет, по краям цветы. Три пойманных мака собираются в букет").setChecked(UmbraPoppies.isEnabled()));
+        items.add(TextSettingsCellFactory.of(opacityRow, "Прозрачность", UmbraPoppies.opacity() + "%"));
+        items.add(TextSettingsCellFactory.of(pickRow, "Что падает: выбрать из галереи", UmbraPoppies.hasCustom() ? "своя картинка" : "маки"));
+        items.add(TextSettingsCellFactory.of(umbiRow, "Пусть падает Умби"));
+        if (UmbraPoppies.hasCustom()) {
+            items.add(TextSettingsCellFactory.of(resetPictureRow, "Вернуть маки"));
+        }
+        items.add(TextSettingsCellFactory.of(sizeRow, "Размер", UmbraPoppies.sizePercent() + "%"));
+        items.add(TextSettingsCellFactory.of(speedRow, "Скорость", UmbraPoppies.speedPercent() + "%"));
+        items.add(TextSettingsCellFactory.of(countRow, "Количество", String.valueOf(UmbraPoppies.count())));
+        items.add(UItem.asShadow("Ещё около сотни настроек: Настройки → Настройки Neko"));
+    }
+
+    private int fontIndex() {
+        int font = UmbraTweaks.messageFont();
+        return font >= 0 && font < FONTS.length ? font : 0;
     }
 
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResultFragment(requestCode, resultCode, data);
-        if (requestCode == 7421 && resultCode == android.app.Activity.RESULT_OK && data != null && data.getData() != null) {
-            app.umbra.UmbraPoppies.setCustomImage(data.getData());
-            listView.adapter.update(true);
+        if (requestCode == PICK_IMAGE && resultCode == android.app.Activity.RESULT_OK && data != null && data.getData() != null) {
+            UmbraPoppies.setCustomImage(data.getData());
+            listView.adapter.update(false);
+        }
+    }
+
+    private void flip(String key, UItem item, View view) {
+        UmbraTweaks.toggle(key);
+        check(UmbraTweaks.is(key), item, view);
+    }
+
+    private void check(boolean value, UItem item, View view) {
+        item.setChecked(value);
+        if (view instanceof TextCheckCell) {
+            ((TextCheckCell) view).setChecked(value);
         }
     }
 
     @Override
-    protected void onItemClick""")
-edit(settings, "        var id = item.id;\n        if (id == tabletModeRow) {",
-     """        var id = item.id;
-        if (id == umbraPoppiesRow) {
-            app.umbra.UmbraPoppies.setEnabled(!app.umbra.UmbraPoppies.isEnabled());
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(app.umbra.UmbraPoppies.isEnabled());
-            }
-        } else if (id == umbraPoppyOpacityRow) {
-            ArrayList<String> labels = new ArrayList<>();
-            final int[] values = {100, 80, 60, 40, 20};
-            int selected = 0;
-            for (int i = 0; i < values.length; i++) {
-                labels.add(values[i] + "%");
-                if (values[i] == app.umbra.UmbraPoppies.opacity()) {
-                    selected = i;
-                }
-            }
-            showPopup(labels, selected, item, view, i -> {
-                app.umbra.UmbraPoppies.setOpacity(values[i]);
-                listView.adapter.notifyItemChanged(position, PARTIAL);
+    protected void onItemClick(UItem item, View view, int position, float x, float y) {
+        int id = item.id;
+        if (id == titleRow) {
+            editTitle();
+        } else if (id == fontRow) {
+            showPopup(new ArrayList<>(Arrays.asList(FONTS)), fontIndex(), item, view, i -> {
+                UmbraTweaks.setMessageFont(i);
+                listView.adapter.update(false);
+                showRestartBulletin();
             });
-        } else if (id == umbraPickRow) {
+        } else if (id == keepScreenRow) {
+            flip("keep_screen_on", item, view);
+        } else if (id == secureRow) {
+            flip("secure_screen", item, view);
+            showRestartBulletin();
+        } else if (id == hidePhoneRow) {
+            flip("hide_phone", item, view);
+        } else if (id == keepKickedRow) {
+            KeepKicked.setEnabled(!KeepKicked.enabled());
+            check(KeepKicked.enabled(), item, view);
+        } else if (id == confirmStickerRow) {
+            flip("confirm_sticker", item, view);
+        } else if (id == confirmGifRow) {
+            flip("confirm_gif", item, view);
+        } else if (id == antiCapsRow) {
+            flip("anti_caps", item, view);
+        } else if (id == tidyRow) {
+            flip("tidy_spaces", item, view);
+        } else if (id == punctRow) {
+            flip("smart_punct", item, view);
+        } else if (id == poppiesRow) {
+            UmbraPoppies.setEnabled(!UmbraPoppies.isEnabled());
+            check(UmbraPoppies.isEnabled(), item, view);
+        } else if (id == pickRow) {
             android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
             pick.setType("image/*");
-            startActivityForResult(pick, 7421);
-        } else if (id == umbraUmbiRow) {
-            app.umbra.UmbraPoppies.setUmbi();
-            listView.adapter.update(true);
-        } else if (id == umbraResetPicRow) {
-            app.umbra.UmbraPoppies.clearCustom();
-            listView.adapter.update(true);
-        } else if (id == umbraSizeRow || id == umbraSpeedRow || id == umbraCountRow) {
-            final int[] values = id == umbraSizeRow ? new int[]{50, 75, 100, 150, 200}
-                    : id == umbraSpeedRow ? new int[]{40, 70, 100, 150, 250}
-                    : new int[]{2, 5, 9, 15, 30};
-            final int cur = id == umbraSizeRow ? app.umbra.UmbraPoppies.sizePercent()
-                    : id == umbraSpeedRow ? app.umbra.UmbraPoppies.speedPercent() : app.umbra.UmbraPoppies.count();
-            ArrayList<String> labels = new ArrayList<>();
-            int selected = 0;
-            for (int i = 0; i < values.length; i++) {
-                labels.add(id == umbraCountRow ? String.valueOf(values[i]) : values[i] + "%");
-                if (values[i] == cur) {
-                    selected = i;
-                }
-            }
-            final int rowId2 = id;
-            showPopup(labels, selected, item, view, i -> {
-                if (rowId2 == umbraSizeRow) {
-                    app.umbra.UmbraPoppies.setSizePercent(values[i]);
-                } else if (rowId2 == umbraSpeedRow) {
-                    app.umbra.UmbraPoppies.setSpeedPercent(values[i]);
-                } else {
-                    app.umbra.UmbraPoppies.setCount(values[i]);
-                }
-                listView.adapter.update(true);
-            });
-        } else if (id == umbraKeepKickedRow) {
-            app.umbra.KeepKicked.setEnabled(!app.umbra.KeepKicked.enabled());
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(app.umbra.KeepKicked.enabled());
-            }
-        } else if (id == tabletModeRow) {""")
+            startActivityForResult(pick, PICK_IMAGE);
+        } else if (id == umbiRow) {
+            UmbraPoppies.setUmbi();
+            listView.adapter.update(false);
+        } else if (id == resetPictureRow) {
+            UmbraPoppies.clearCustom();
+            listView.adapter.update(false);
+        } else if (id == opacityRow) {
+            choose(item, view, new int[]{100, 80, 60, 40, 20}, UmbraPoppies.opacity(), "%", UmbraPoppies::setOpacity);
+        } else if (id == sizeRow) {
+            choose(item, view, new int[]{50, 75, 100, 150, 200}, UmbraPoppies.sizePercent(), "%", UmbraPoppies::setSizePercent);
+        } else if (id == speedRow) {
+            choose(item, view, new int[]{40, 70, 100, 150, 250}, UmbraPoppies.speedPercent(), "%", UmbraPoppies::setSpeedPercent);
+        } else if (id == countRow) {
+            choose(item, view, new int[]{2, 5, 9, 15, 30}, UmbraPoppies.count(), "", UmbraPoppies::setCount);
+        }
+    }
 
-# A kept chat opens with its saved messages instead of a "can't open this chat" dialog.
-chat_activity = "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java"
-edit(chat_activity, "                int reason = (Integer) args[1];\n                if (getParentActivity() == null || closeChatDialog != null) {",
-     "                int reason = (Integer) args[1];\n                if (app.umbra.KeepKicked.keep(currentChat)) {\n                    loading = false;\n                    showProgressView(false);\n                    return;\n                }\n                if (getParentActivity() == null || closeChatDialog != null) {")
+    private void choose(UItem item, View view, int[] values, int current, String suffix, java.util.function.IntConsumer apply) {
+        ArrayList<String> labels = new ArrayList<>();
+        int selected = 0;
+        for (int i = 0; i < values.length; i++) {
+            labels.add(values[i] + suffix);
+            if (values[i] == current) {
+                selected = i;
+            }
+        }
+        showPopup(labels, selected, item, view, i -> {
+            apply.accept(values[i]);
+            listView.adapter.update(false);
+        });
+    }
+
+    private void editTitle() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        EditText input = new EditText(getParentActivity());
+        input.setSingleLine(true);
+        input.setText(UmbraTweaks.customTitle());
+        input.setHint("Umbra");
+        input.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        input.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
+        FrameLayout holder = new FrameLayout(getParentActivity());
+        holder.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 22, 0, 22, 0));
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle("Название на главном экране");
+        builder.setView(holder);
+        builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
+            UmbraTweaks.setCustomTitle(input.getText().toString());
+            listView.adapter.update(false);
+            showRestartBulletin();
+        });
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
+    @Override
+    protected String getActionBarTitle() {
+        return "Umbra";
+    }
+}
+""")
+
+main_settings = "TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java"
+neko_entry = "        items.add(SettingCell.Factory.of(50, 0xFFD1E4FF, 0xFF9EC5FF, R.drawable.filled_profile_settings, getString(R.string.NekoSettings)));\n"
+edit(main_settings, neko_entry,
+     '        items.add(SettingCell.Factory.of(51, 0xFFFFC2DA, 0xFFFF8FBF, R.drawable.filled_profile_settings, "Umbra"));\n' + neko_entry)
+edit(main_settings, "            case 50: {\n                presentSettingFragment(new NekoSettingsActivity());\n",
+     "            case 51: {\n                presentSettingFragment(new tw.nekomimi.nekogram.settings.UmbraSettingsActivity());\n                break;\n            }\n"
+     "            case 50: {\n                presentSettingFragment(new NekoSettingsActivity());\n")
+
+# Hide the phone number in the settings header.
+edit(main_settings, '        if (user != null) {\n            sb.append(PhoneFormat.getInstance().format("+" + user.phone));\n        }\n',
+     '        if (user != null && !app.umbra.UmbraTweaks.is("hide_phone")) {\n            sb.append(PhoneFormat.getInstance().format("+" + user.phone));\n        }\n')
+edit(main_settings, '            sb.append(" • @").append(username);\n',
+     '            if (sb.length() > 0) {\n                sb.append(" • ");\n            }\n            sb.append("@").append(username);\n')
+edit(main_settings, "    public void onResume() {\n        super.onResume();\n        if (listView.adapter != null) {",
+     "    public void onResume() {\n        super.onResume();\n        setInfo();\n        if (listView.adapter != null) {")
+edit(main_settings, '} else if (suggestions.contains("VALIDATE_PHONE_NUMBER") && getUserConfig().getCurrentUser() != null) {',
+     '} else if (!app.umbra.UmbraTweaks.is("hide_phone") && suggestions.contains("VALIDATE_PHONE_NUMBER") && getUserConfig().getCurrentUser() != null) {')
+
+# Custom title on the chat list.
+edit("TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/TypefaceHelper.java",
+     "new SpannableStringBuilder(getString(R.string.AppName));",
+     "new SpannableStringBuilder(app.umbra.UmbraTweaks.title(getString(R.string.AppName)));")
+
+# Message font.
+edit("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java",
+     "                chat_msgTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);\n",
+     "                chat_msgTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);\n                chat_msgTextPaint.setTypeface(app.umbra.UmbraTweaks.messageTypeface());\n")
+
+# Block screenshots.
+edit(launch, "() -> SharedConfig.passcodeHash.length() > 0 && !SharedConfig.allowScreenCapture);",
+     '() -> app.umbra.UmbraTweaks.is("secure_screen") || (SharedConfig.passcodeHash.length() > 0 && !SharedConfig.allowScreenCapture));')
+
+# Keep the screen on inside a chat.
+edit(chat_activity, "        fragmentView = contentView = new ChatActivityFragmentView(context, parentLayout);\n",
+     '        fragmentView = contentView = new ChatActivityFragmentView(context, parentLayout);\n        contentView.setKeepScreenOn(app.umbra.UmbraTweaks.is("keep_screen_on"));\n')
+
+# Text fixes and send confirmations.
+enter = "TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java"
+edit(enter, "            text = AndroidUtilities.getTrimmedString(text);\n        }\n        boolean supportsNewEntities",
+     "            text = AndroidUtilities.getTrimmedString(text);\n        }\n        text = app.umbra.UmbraTweaks.fix(text);\n        boolean supportsNewEntities")
+edit(enter, "\n                if (!showConfirmAlert(runnable)) {\n                    runnable.run();\n                }\n",
+     '\n                if (!showConfirmAlert(runnable)) {\n                    app.umbra.UmbraTweaks.confirm(parentActivity, "confirm_sticker", "Отправить стикер?", resourcesProvider, runnable);\n                }\n')
+edit(enter, "\n                        if (!showConfirmAlert(runnable)) {\n                            runnable.run();\n                        }\n",
+     '\n                        if (!showConfirmAlert(runnable)) {\n                            app.umbra.UmbraTweaks.confirm(parentActivity, "confirm_gif", "Отправить GIF?", resourcesProvider, runnable);\n                        }\n')
 
 print("features applied")
