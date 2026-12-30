@@ -1,4 +1,4 @@
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 """Umbra plugin host: loads exteraGram `.plugin` files and dispatches hooks to them.
 
 The app talks to it with JSON only:  handle(json_str) -> json_str  (see `Host.handle`).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 """Turns a Nekogram checkout into the Umbra Android client (interface of Nekogram, Umbra's name and keys).
 Usage: neko_brand.py <nekogram-dir> <api_id> <api_hash> <keystore> <store_pass> <build_number>
 Every edit asserts that it found its target, so an upstream change fails loudly instead of silently."""

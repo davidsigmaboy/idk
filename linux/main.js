@@ -1,4 +1,4 @@
-// Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+// Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 // Desktop shell: serves the built web client (tweb) on 127.0.0.1 and opens it in a window.
 // The client is built with placeholder Telegram API credentials; this server swaps them for the person's
 // own api_id / api_hash (typed on the first screen, stored in the user's config folder), so no key ships in the app.

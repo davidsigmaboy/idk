@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 """Serves the Umbra web client on 127.0.0.1:8080.
 The client is built with placeholder Telegram API credentials; this server swaps them for the ones the
 person typed on the first screen, in memory, so no key is ever stored inside the ISO."""

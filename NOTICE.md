@@ -2,9 +2,9 @@
 
 Umbra is a mix of **our own code** and **other people's projects**. Each part keeps its own licence.
 
-## 1. Ours: the PolyForm Noncommercial License 1.0.0
+## 1. Ours: GNU GPL version 2 or later
 
-Covered by [LICENSE.md](LICENSE.md) (marked with a header in the file where a header is possible):
+Covered by [LICENSE](LICENSE) (marked with a header in the file where a header is possible):
 
 - `umbra-android/`: the standalone Android client (Kotlin / Compose, uses TDLib)
 - `plugins-shim/`: the Python layer that runs exteraGram-style plugins
@@ -14,15 +14,15 @@ Covered by [LICENSE.md](LICENSE.md) (marked with a header in the file where a he
 - `branding/`: the Umbra logo and icons
 - Our original new files that the patches add, such as `UmbraBanners.swift`, `UmbraPoppies.swift`, `UmbraPoppies.java` and `KeepKicked.java`. These are ours, **but see section 2 below.**
 
-Anyone who gets a copy must also get the licence text or its URL (https://polyformproject.org/licenses/noncommercial/1.0.0).
+"Or later" matters: tweb is GPL v3, and code limited to GPL v2 only could not be combined with it.
 
-## 2. Our code inside other people's GPL projects
+## 2. Our code inside other projects
 
-The `patches/` files, and the new files our CI adds to Ghostgram / Nekogram, become part of a GPL work when they are built into the iOS app, the Android app or the ISO. For **those combined builds** the GPL applies to the whole build, and that is the only way they are distributed. Hunks of a patch that edit an existing upstream file are derived from that file and stay under its licence. This does not change what LICENSE.md says about the rest of the repository. The licence does not itself mention third-party code; this notice is where it is stated that those parts keep their own licences.
+The `patches/` files and the files our CI adds to Ghostgram, Nekogram and tweb become part of those works when they are built. The combined build follows the licence of the whole: GPL v2 or later for the iOS and Android apps, GPL v3 for builds that contain tweb. Hunks of a patch that edit an existing upstream file stay under that file's licence.
 
 ## 3. Not ours, and not stored in this repository
 
-CI downloads these at build time. They keep their original licences, and nothing in LICENSE.md changes that:
+CI downloads these at build time. They keep their original licences, and nothing in our LICENSE changes that:
 
 | Project | Used for | Licence |
 |---|---|---|

@@ -5,7 +5,7 @@
   "main": "main.js",
   "author": "Umbra",
   "homepage": "https://github.com/davidsigmaboy/idk",
-  "license": "SEE LICENSE IN LICENSE.md",
+  "license": "GPL-2.0-or-later",
   "scripts": {
     "dist": "electron-builder --linux AppImage deb"
   },

@@ -1,4 +1,4 @@
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 """exteraGram `client_utils`: only what has an equivalent in Umbra."""
 import threading
 from typing import Any, Callable

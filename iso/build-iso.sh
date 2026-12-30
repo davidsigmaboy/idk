@@ -1,5 +1,5 @@
 #!/bin/sh -e
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 # Runs inside an Alpine aarch64 container. /work = the repository, /web = the built client, /out = result.
 apk add --no-cache alpine-sdk alpine-conf xorriso squashfs-tools grub grub-efi mtools dosfstools sudo git
 adduser -D build

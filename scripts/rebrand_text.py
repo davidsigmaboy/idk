@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 """Replaces the visible name Ghostgram with Umbra in the iOS .strings resources (app name, permission texts).
 usage: rebrand_text.py <ghostgram-root>
 """

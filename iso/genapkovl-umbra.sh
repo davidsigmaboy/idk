@@ -1,5 +1,5 @@
 #!/bin/sh -e
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 # Builds the overlay that turns the Alpine live system into the Umbra kiosk.
 # UMBRA_OVERLAY: iso/overlay, UMBRA_WEB: the built web client (both set by build-iso.sh).
 HOSTNAME="$1"

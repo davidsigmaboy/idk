@@ -1,4 +1,4 @@
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 class BulletinHelper:
     """Toasts: forwarded to the host (shown natively in Umbra)."""
     _sink = staticmethod(lambda kind, text: None)

@@ -1,4 +1,4 @@
-/* Umbra web layer - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+/* Umbra web layer - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
    Customisation panel for the web client: falling pictures from your gallery, tint, accent colour, side decoration. */
 (function () {
   'use strict';

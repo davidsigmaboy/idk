@@ -1,4 +1,4 @@
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 # Keep chats you were removed from: a channel you lost access to stays in the chat list.
 import pathlib, sys
 p = pathlib.Path(sys.argv[1]) / "src/lib/storages/dialogs.ts"

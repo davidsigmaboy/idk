@@ -19,6 +19,6 @@ Unofficial Telegram client (official Telegram API): iOS (rebranded Ghostgram for
 
 ## License
 
-Umbra's own code: [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party projects keep their own licences (Ghostgram and Nekogram: GPL v2, tweb: GPL v3, and others). See [NOTICE.md](NOTICE.md) for what is covered by what.
+Umbra's own code: [GNU GPL version 2 or later](LICENSE). Third-party projects keep their own licences (Ghostgram and Nekogram: GPL v2, tweb: GPL v3, and others). See [NOTICE.md](NOTICE.md) for what is covered by what.
 
 Not affiliated with Telegram.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Umbra - PolyForm Noncommercial License 1.0.0, see LICENSE.md and NOTICE.md.
+# Umbra - SPDX-License-Identifier: GPL-2.0-or-later, see LICENSE and NOTICE.md.
 """Replaces every app icon of the Ghostgram tree with branding/icon.jpg (same pixel sizes as the originals).
 
 usage: branding.py <ghostgram-root> <icon.jpg>
