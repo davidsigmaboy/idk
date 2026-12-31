@@ -1,0 +1,289 @@
+diff --git a/Ghostgram/Features/Appearance/Settings/Sources/GGAppearanceSettings.swift b/Ghostgram/Features/Appearance/Settings/Sources/GGAppearanceSettings.swift
+index 0057aa37..ea7c844d 100644
+--- a/Ghostgram/Features/Appearance/Settings/Sources/GGAppearanceSettings.swift
++++ b/Ghostgram/Features/Appearance/Settings/Sources/GGAppearanceSettings.swift
+@@ -82,6 +82,14 @@ public enum GGAppearanceSettings {
+     /// Umbra: chats you were kicked from stay in the list with their saved messages (mirrored to UserDefaults for TelegramCore).
+     public static let keepKicked = GGSetting<Bool>("appearance.umbra.keepKicked", default: true)
+     public static let poppyOpacity = GGSetting<Double>("appearance.theme.poppyOpacity", default: 100.0)
++    public static let poppySize = GGSetting<Double>("appearance.umbra.poppySize", default: 100.0)
++    public static let poppySpeed = GGSetting<Double>("appearance.umbra.poppySpeed", default: 100.0)
++    public static let poppyCount = GGSetting<Double>("appearance.umbra.poppyCount", default: 9.0)
++    /// Bumped when the falling picture changes, so the menu row refreshes.
++    public static let poppyPicture = GGSetting<Double>("appearance.umbra.poppyPicture", default: 0.0)
++    public static let chatsTitle = GGSetting<String>("appearance.umbra.title", default: "")
++    public static let confirmSticker = GGSetting<Bool>("appearance.umbra.confirmSticker", default: false)
++    public static let confirmGif = GGSetting<Bool>("appearance.umbra.confirmGif", default: false)
+     public static let hideSeparators = GGSetting<Bool>("appearance.theme.hideSeparators", default: false)
+     /// %, 0…100; 100 = the server's colors.
+     public static let nameColorSaturation = GGSetting<Double>("appearance.theme.nameSaturation", default: 100.0)
+@@ -171,6 +179,13 @@ public enum GGAppearanceSettings {
+         let _ = GGAppearanceSettings.poppies
+         let _ = GGAppearanceSettings.poppyOpacity
+         let _ = GGAppearanceSettings.keepKicked
++        let _ = GGAppearanceSettings.poppySize
++        let _ = GGAppearanceSettings.poppySpeed
++        let _ = GGAppearanceSettings.poppyCount
++        let _ = GGAppearanceSettings.poppyPicture
++        let _ = GGAppearanceSettings.chatsTitle
++        let _ = GGAppearanceSettings.confirmSticker
++        let _ = GGAppearanceSettings.confirmGif
+         let _ = GGAppearanceSettings.hideSeparators
+         let _ = GGAppearanceSettings.nameColorSaturation
+         let _ = GGAppearanceSettings.edgeStyle
+diff --git a/Ghostgram/Features/Appearance/Sources/Chat/UmbraPoppies.swift b/Ghostgram/Features/Appearance/Sources/Chat/UmbraPoppies.swift
+index f665bcea..dd8de3fd 100644
+--- a/Ghostgram/Features/Appearance/Sources/Chat/UmbraPoppies.swift
++++ b/Ghostgram/Features/Appearance/Sources/Chat/UmbraPoppies.swift
+@@ -216,10 +216,11 @@ final class UmbraPoppyOverlay: UIView {
+         }
+ 
+         self.untilNext -= dt
+-        if self.untilNext <= 0.0 && self.flowers.count < 9 {
+-            self.untilNext = CGFloat.random(in: 1.0 ... 2.2)
+-            let size = CGFloat.random(in: 44.0 ... 64.0)
+-            let view = UIImageView(image: UmbraPoppyOverlay.image)
++        if self.untilNext <= 0.0 && self.flowers.count < Int(GGAppearanceSettings.poppyCount.value) {
++            self.untilNext = CGFloat.random(in: 1.0 ... 2.2) * 9.0 / CGFloat(max(2.0, GGAppearanceSettings.poppyCount.value))
++            let size = CGFloat.random(in: 44.0 ... 64.0) * CGFloat(GGAppearanceSettings.poppySize.value) / 100.0
++            let view = UIImageView(image: UmbraPicture.current ?? UmbraPoppyOverlay.image)
++            view.contentMode = .scaleAspectFit
+             view.alpha = self.opacity
+             view.bounds = CGRect(x: 0.0, y: 0.0, width: size, height: size)
+             view.isUserInteractionEnabled = false
+@@ -233,7 +234,7 @@ final class UmbraPoppyOverlay: UIView {
+         var gone: [Flower] = []
+         for flower in self.flowers where !flower.caught {
+             flower.age += dt
+-            flower.y += flower.speed * dt
++            flower.y += flower.speed * dt * CGFloat(GGAppearanceSettings.poppySpeed.value) / 100.0
+             let drift = sin(flower.age * 1.3 + flower.phase) * flower.sway
+             flower.view.alpha = self.opacity
+             flower.view.center = CGPoint(x: flower.x + drift, y: flower.y)
+@@ -302,6 +303,9 @@ enum UmbraPoppies {
+     private static func sync() {
+         // TelegramCore cannot see the settings module: it reads this mirrored flag.
+         UserDefaults.standard.set(GGAppearanceSettings.keepKicked.value, forKey: "umbra.keepKicked")
++        UserDefaults.standard.set(GGAppearanceSettings.chatsTitle.value, forKey: "umbra.title")
++        UserDefaults.standard.set(GGAppearanceSettings.confirmSticker.value, forKey: "umbra.confirmSticker")
++        UserDefaults.standard.set(GGAppearanceSettings.confirmGif.value, forKey: "umbra.confirmGif")
+         let enabled = GGAppearanceSettings.poppies.value
+         if enabled {
+             if let overlay = self.overlay, overlay.superview != nil {
+diff --git a/Ghostgram/Features/Appearance/Sources/Menu/GGAppearanceMenu.swift b/Ghostgram/Features/Appearance/Sources/Menu/GGAppearanceMenu.swift
+index 4759fc43..c7bbb665 100644
+--- a/Ghostgram/Features/Appearance/Sources/Menu/GGAppearanceMenu.swift
++++ b/Ghostgram/Features/Appearance/Sources/Menu/GGAppearanceMenu.swift
+@@ -312,6 +312,23 @@ enum GGAppearanceMenu {
+         GGMenuRegistry.register(GGMenuRow(id: "appearance.theme.poppies", section: main, order: 260, title: { "Маки" }, subtitle: { "Розовые маки падают по всему экрану. Нажимай на них: три пойманных собираются в корзинке в букет" }, kind: .toggle(.global(GGAppearanceSettings.poppies))))
+         GGMenuRegistry.register(GGMenuRow(id: "appearance.theme.poppyOpacity", section: main, order: 270, title: { "Прозрачность маков" }, kind: .slider(.global(GGAppearanceSettings.poppyOpacity), range: 20.0 ... 100.0, step: 10.0, format: GGAppearanceMenu.percent)))
+         GGMenuRegistry.register(GGMenuRow(id: "appearance.theme.keepKicked", section: main, order: 280, title: { "Хранить чаты, откуда кикнули" }, subtitle: { "Чат остаётся в списке с уже сохранёнными сообщениями" }, kind: .toggle(.global(GGAppearanceSettings.keepKicked))))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.pick", section: main, order: 271, title: { "Что падает: выбрать из галереи" }, kind: .action({ context in
++            UmbraActions.pickPicture(context: context)
++        })))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.umbi", section: main, order: 272, title: { "Пусть падает Умби" }, kind: .action({ _ in
++            UmbraPicture.useUmbi()
++        })))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.reset", section: main, order: 273, title: { "Вернуть маки" }, kind: .action({ _ in
++            UmbraPicture.save(nil)
++        })))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.size", section: main, order: 274, title: { "Размер" }, kind: .slider(.global(GGAppearanceSettings.poppySize), range: 50.0 ... 200.0, step: 25.0, format: GGAppearanceMenu.percent)))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.speed", section: main, order: 275, title: { "Скорость" }, kind: .slider(.global(GGAppearanceSettings.poppySpeed), range: 40.0 ... 250.0, step: 30.0, format: GGAppearanceMenu.percent)))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.count", section: main, order: 276, title: { "Количество" }, kind: .slider(.global(GGAppearanceSettings.poppyCount), range: 2.0 ... 30.0, step: 1.0, format: { value in "\(Int(value))" })))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.title", section: main, order: 281, title: { "Название над списком чатов" }, kind: .action({ context in
++            UmbraActions.editTitle(context: context)
++        })))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.confirmSticker", section: main, order: 282, title: { "Спрашивать перед стикером" }, kind: .toggle(.global(GGAppearanceSettings.confirmSticker))))
++        GGMenuRegistry.register(GGMenuRow(id: "appearance.umbra.confirmGif", section: main, order: 283, title: { "Спрашивать перед GIF" }, kind: .toggle(.global(GGAppearanceSettings.confirmGif))))
+         GGMenuRegistry.register(GGMenuRow(id: "appearance.theme.hideSeparators", section: main, order: 300, title: { GGStrings.Appearance.Theme.hideSeparators }, kind: .toggle(.global(GGAppearanceSettings.hideSeparators))))
+         GGMenuRegistry.register(GGMenuRow(id: "appearance.theme.nameSaturation", section: main, order: 400, title: { GGStrings.Appearance.Theme.nameSaturation }, subtitle: { GGStrings.Appearance.Theme.nameSaturationInfo }, kind: .slider(.global(GGAppearanceSettings.nameColorSaturation), range: 0.0 ... 100.0, step: 5.0, format: GGAppearanceMenu.percent)))
+ 
+diff --git a/Ghostgram/Features/Appearance/Sources/Menu/UmbraActions.swift b/Ghostgram/Features/Appearance/Sources/Menu/UmbraActions.swift
+new file mode 100644
+index 00000000..25e839eb
+--- /dev/null
++++ b/Ghostgram/Features/Appearance/Sources/Menu/UmbraActions.swift
+@@ -0,0 +1,109 @@
++import Foundation
++import UIKit
++import ObjectiveC
++import PhotosUI
++import GGCore
++import TelegramPresentationData
++import GGSettingsUI
++import GGAppearanceSettings
++
++/// The picture that falls instead of poppies (the user's own or Umbi).
++enum UmbraPicture {
++    private static var cached: UIImage?
++    private static var loaded = false
++
++    private static var url: URL {
++        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
++        return directory.appendingPathComponent("umbra-falling.png")
++    }
++
++    static var current: UIImage? {
++        if !self.loaded {
++            self.loaded = true
++            self.cached = UIImage(contentsOfFile: self.url.path)
++        }
++        return self.cached
++    }
++
++    static func save(_ image: UIImage?) {
++        if let image {
++            let scale = min(1.0, 256.0 / max(image.size.width, image.size.height))
++            let size = CGSize(width: max(1.0, image.size.width * scale), height: max(1.0, image.size.height * scale))
++            let format = UIGraphicsImageRendererFormat()
++            format.scale = 1.0
++            format.opaque = false
++            let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
++                image.draw(in: CGRect(origin: .zero, size: size))
++            }
++            try? small.pngData()?.write(to: self.url, options: .atomic)
++            self.cached = small
++        } else {
++            try? FileManager.default.removeItem(at: self.url)
++            self.cached = nil
++        }
++        self.loaded = true
++        GGAppearanceSettings.poppyPicture.set(GGAppearanceSettings.poppyPicture.value + 1.0)
++    }
++
++    static func useUmbi() {
++        if let data = Data(base64Encoded: self.umbi), let image = UIImage(data: data) {
++            self.save(image)
++        }
++    }
++
++    private static let umbi: String = [
++        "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"
++    ].joined()
++}
++
++private final class UmbraPhotoDelegate: NSObject, PHPickerViewControllerDelegate {
++    static var key: UInt8 = 0
++
++    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
++        picker.dismiss(animated: true)
++        guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
++            return
++        }
++        provider.loadObject(ofClass: UIImage.self) { object, _ in
++            guard let image = object as? UIImage else {
++                return
++            }
++            DispatchQueue.main.async {
++                UmbraPicture.save(image)
++            }
++        }
++    }
++}
++
++enum UmbraActions {
++    static func pickPicture(context: GGMenuContext) {
++        var configuration = PHPickerConfiguration()
++        configuration.selectionLimit = 1
++        configuration.filter = .images
++        let picker = PHPickerViewController(configuration: configuration)
++        let delegate = UmbraPhotoDelegate()
++        picker.delegate = delegate
++        objc_setAssociatedObject(picker, &UmbraPhotoDelegate.key, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
++        context.presentNative(picker)
++    }
++
++    static func editTitle(context: GGMenuContext) {
++        let alert = UIAlertController(title: "Название над списком чатов", message: "Применится после перезапуска", preferredStyle: .alert)
++        alert.addTextField { field in
++            field.text = GGAppearanceSettings.chatsTitle.value
++            field.placeholder = "Umbra"
++        }
++        alert.addAction(UIAlertAction(title: context.presentationData.strings.Common_Cancel, style: .cancel, handler: nil))
++        alert.addAction(UIAlertAction(title: "OK", style: .default, handler: { [weak alert] _ in
++            let value = alert?.textFields?.first?.text ?? ""
++            GGAppearanceSettings.chatsTitle.set(value.trimmingCharacters(in: .whitespacesAndNewlines))
++        }))
++        context.presentNative(alert)
++    }
++}
+diff --git a/submodules/ChatListUI/Sources/ChatListController.swift b/submodules/ChatListUI/Sources/ChatListController.swift
+index c96e1f84..a7cd7a72 100644
+--- a/submodules/ChatListUI/Sources/ChatListController.swift
++++ b/submodules/ChatListUI/Sources/ChatListController.swift
+@@ -294,7 +294,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController
+         switch self.location {
+         case let .chatList(groupId):
+             if groupId == .root {
+-                title = self.presentationData.strings.DialogList_Title
++                title = UserDefaults.standard.string(forKey: "umbra.title").flatMap({ $0.isEmpty ? nil : $0 }) ?? self.presentationData.strings.DialogList_Title
+             } else {
+                 title = self.presentationData.strings.ChatList_ArchivedChatsTitle
+             }
+@@ -7181,7 +7181,7 @@ private final class ChatListLocationContext {
+         switch location {
+         case let .chatList(groupId):
+             if groupId == .root {
+-                defaultTitle = presentationData.strings.DialogList_Title
++                defaultTitle = UserDefaults.standard.string(forKey: "umbra.title").flatMap({ $0.isEmpty ? nil : $0 }) ?? presentationData.strings.DialogList_Title
+             } else {
+                 defaultTitle = presentationData.strings.ChatList_ArchivedChatsTitle
+             }
+diff --git a/submodules/TelegramUI/Sources/ChatController.swift b/submodules/TelegramUI/Sources/ChatController.swift
+index 0358fafd..48437a6b 100644
+--- a/submodules/TelegramUI/Sources/ChatController.swift
++++ b/submodules/TelegramUI/Sources/ChatController.swift
+@@ -241,7 +241,10 @@ struct ScrolledToMessageId: Equatable {
+     var allowedReplacementDirection: AllowedReplacementDirections
+ }
+ 
+-public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate {    
++public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate {
++    /// Umbra: set while a confirmed sticker or GIF is being sent.
++    var umbraSendConfirmed = false
++    
+     var validLayout: ContainerViewLayout?
+     
+     public weak var parentController: ViewController?
+@@ -2383,6 +2386,17 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+             guard let strongSelf = self else {
+                 return false
+             }
++            if UserDefaults.standard.bool(forKey: "umbra.confirmSticker") && !strongSelf.umbraSendConfirmed {
++                strongSelf.present(textAlertController(context: strongSelf.context, title: nil, text: "Отправить стикер?", actions: [
++                    TextAlertAction(type: .genericAction, title: strongSelf.presentationData.strings.Common_Cancel, action: {}),
++                    TextAlertAction(type: .defaultAction, title: strongSelf.presentationData.strings.Common_OK, action: { [weak strongSelf] in
++                        strongSelf?.umbraSendConfirmed = true
++                        let _ = strongSelf?.controllerInteraction?.sendSticker(fileReference, silentPosting, schedule, query, clearInput, sourceView, sourceRect, sourceLayer, bubbleUpEmojiOrStickersets)
++                        strongSelf?.umbraSendConfirmed = false
++                    })
++                ]), in: .window(.root))
++                return false
++            }
+             
+             if let _ = strongSelf.presentationInterfaceState.slowmodeState, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
+                 if let sourceView, let sourceRect {
+@@ -2659,6 +2673,17 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+             }
+         }, sendGif: { [weak self] fileReference, sourceView, sourceRect, silentPosting, schedule in
+             if let strongSelf = self {
++                if UserDefaults.standard.bool(forKey: "umbra.confirmGif") && !strongSelf.umbraSendConfirmed {
++                    strongSelf.present(textAlertController(context: strongSelf.context, title: nil, text: "Отправить GIF?", actions: [
++                        TextAlertAction(type: .genericAction, title: strongSelf.presentationData.strings.Common_Cancel, action: {}),
++                        TextAlertAction(type: .defaultAction, title: strongSelf.presentationData.strings.Common_OK, action: { [weak strongSelf] in
++                            strongSelf?.umbraSendConfirmed = true
++                            let _ = strongSelf?.controllerInteraction?.sendGif(fileReference, sourceView, sourceRect, silentPosting, schedule)
++                            strongSelf?.umbraSendConfirmed = false
++                        })
++                    ]), in: .window(.root))
++                    return false
++                }
+                 if let _ = strongSelf.presentationInterfaceState.slowmodeState, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
+                     strongSelf.interfaceInteraction?.displaySlowmodeTooltip(sourceView, sourceRect)
+                     return false
