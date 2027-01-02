@@ -41,7 +41,9 @@ jobs:
           git clone --filter=blob:none https://github.com/morethanwords/tweb.git tweb
           git -C tweb checkout "$TWEB_SHA"
       - name: Umbra patches for the web client
-        run: python3 web/patches/keep_kicked.py tweb
+        run: |
+          python3 web/patches/keep_kicked.py tweb
+          python3 web/patches/badges.py tweb
       - name: Build
         working-directory: tweb
         env:

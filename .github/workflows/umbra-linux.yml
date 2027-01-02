@@ -26,6 +26,7 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/morethanwords/tweb.git tweb
           git -C tweb checkout "$TWEB_SHA"
+          python3 web/patches/badges.py tweb
 
       - name: Build the web client with placeholder API keys
         working-directory: tweb
@@ -41,9 +42,10 @@ jobs:
           import pathlib
           p = pathlib.Path("dist/index.html")
           s = p.read_text()
-          p.write_text(s.replace("<title>Telegram Web</title>", "<title>Umbra</title>"))
+          s = s.replace("<title>Telegram Web</title>", "<title>Umbra</title>")
           s = s.replace("</body>", '<script src="umbra.js" defer></script></body>', 1)
           assert "umbra.js" in s
+          p.write_text(s)
           PY
           test -n "$(grep -rl 90000001 dist)" && test -n "$(grep -rl umbra00000000000000000000000000x dist)"
 

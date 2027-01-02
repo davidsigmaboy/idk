@@ -22,6 +22,7 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/morethanwords/tweb.git tweb
           git -C tweb checkout "$TWEB_SHA"
+          python3 web/patches/badges.py tweb
 
       - name: Build the web client with placeholder API keys
         working-directory: tweb
