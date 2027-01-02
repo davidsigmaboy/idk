@@ -1,6 +1,8 @@
 name = "umbrabadge"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+# Never wipe variables that were typed into the dashboard (the bot token).
+keep_vars = true
 
 [[d1_databases]]
 binding = "DB"
