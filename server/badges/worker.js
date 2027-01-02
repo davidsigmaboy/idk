@@ -3,16 +3,45 @@
 const ADMINS = [7429400474, 5595347043];
 const BADGES = { umbi: 'Умби', umbra: 'Амбра', phonk: 'Phonk' };
 
-// Small talk, checked in order; the first pattern that matches answers.
-const CHAT = [
-  [/^\/(start|help)/, 'Привет! Я бот значков Umbra 👋\nПришли @username, и я покажу кнопки со значками. /list покажет, у кого что есть.'],
-  [/привет|здаров|здравствуй|хай|салют|^ку(?![а-я])|hello|^hi(?![a-z])/, 'Привет-привет! 👋 Кому дать значок? Присылай @username.'],
-  [/как (дела|ты|сам|жизнь)/, 'Отлично, значки начищены ✨ А у тебя как?'],
-  [/кто ты|что ты умеешь|что умеешь/, 'Я UmbraConnect, выдаю значки Umbra: Умби, Амбра и Phonk.'],
-  [/спасибо|спс|благодар/, 'Всегда пожалуйста 🫡'],
-  [/пока|до свидания|спокойной/, 'До связи! 👋'],
-];
-const smallTalk = (text) => CHAT.find(([pattern]) => pattern.test(text.toLowerCase()))?.[1];
+const REPO = 'https://github.com/davidsigmaboy/idk';
+const ABOUT = 'Амбра (Umbra) — неофициальный клиент Telegram для iOS, Android и Linux со своими темами, настройками и значками. Не связан с Telegram.';
+
+const btn = (text, data) => ({ text, callback_data: data });
+const keyboard = (rows) => ({ reply_markup: { inline_keyboard: rows } });
+const BACK = [btn('‹ Назад', 'menu:home')];
+
+function menu(admin) {
+  const rows = [
+    [btn('⬇️ Скачать Амбру', 'menu:download')],
+    [btn('ℹ️ Об Амбре', 'menu:about'), btn('🎖 Мой значок', 'menu:mine')],
+  ];
+  if (admin) rows.unshift([btn('🏅 Выдать значок', 'menu:give'), btn('📋 У кого значки', 'menu:list')]);
+  return keyboard(rows);
+}
+
+// What each menu button shows.
+async function screen(env, page, user) {
+  const admin = ADMINS.includes(user.id);
+  if (page === 'download') {
+    return ['Выберите платформу:', keyboard([
+      [{ text: 'iOS (IPA)', url: `${REPO}/releases/download/ios-51/Umbra.ipa` }],
+      [{ text: 'Android (нужен вход в GitHub)', url: `${REPO}/actions/workflows/umbra-android-neko.yml` }],
+      [{ text: 'Linux', url: `${REPO}/releases` }],
+      BACK,
+    ])];
+  }
+  if (page === 'about') return [ABOUT, keyboard([BACK])];
+  if (page === 'mine') {
+    const own = (await list(env)).find((r) => r.username === user.username?.toLowerCase());
+    return [own ? `Твой значок: «${BADGES[own.badge]}».` : 'У тебя пока нет значка.', keyboard([BACK])];
+  }
+  if (page === 'give' && admin) return ['Пришли @username того, кому выдать или убрать значок.', keyboard([BACK])];
+  if (page === 'list' && admin) {
+    const rows = await list(env);
+    return [rows.map((r) => `@${r.username}: ${BADGES[r.badge]}`).join('\n') || 'Значков пока никому не выдано.', keyboard([BACK])];
+  }
+  return ['Выберите действие:', menu(admin)];
+}
 
 const reply = (data, status = 200) =>
   Response.json(data, { status, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
@@ -40,26 +69,21 @@ async function onMessage(env, msg) {
   const chat_id = msg.chat.id;
   const send = (text, extra = {}) => tg(env, 'sendMessage', { chat_id, text, ...extra });
   if (msg.chat.type !== 'private') return;
+
   const text = (msg.text || '').trim();
-  if (!ADMINS.includes(msg.from.id)) {
-    return send('Привет! Я бот значков Umbra. Выдаёт их только админ.');
-  }
-  if (text === '/list') {
-    const rows = await list(env);
-    return send(rows.map((r) => `@${r.username}: ${BADGES[r.badge]}`).join('\n') || 'Значков пока никому не выдано.');
-  }
   const match = text.match(/^(?:@|(?:https:\/\/)?t\.me\/)([a-zA-Z0-9_]{4,32})$/);
-  if (!match) {
-    return send(smallTalk(text) || 'Я пока не такой разговорчивый 🙂 Пришли @username, чтобы выдать значок, или /list.');
+  if (!match || !ADMINS.includes(msg.from.id)) {
+    const [reply_text, extra] = await screen(env, text === '/list' ? 'list' : 'home', msg.from);
+    return send(reply_text, extra);
   }
 
   const username = match[1].toLowerCase();
-  const button = (label, badge) => ({ text: label, callback_data: `${badge}:${username}` });
   return send(`Какой значок дать @${username}?`, {
     reply_markup: {
       inline_keyboard: [
-        Object.entries(BADGES).map(([badge, label]) => button(label, badge)),
-        [button('Убрать значок', 'none')],
+        Object.entries(BADGES).map(([badge, label]) => btn(label, `${badge}:${username}`)),
+        [btn('Убрать значок', `none:${username}`)],
+        BACK,
       ],
     },
   });
@@ -67,8 +91,12 @@ async function onMessage(env, msg) {
 
 async function onButton(env, query) {
   await tg(env, 'answerCallbackQuery', { callback_query_id: query.id });
-  if (!ADMINS.includes(query.from.id) || !query.message) return;
+  if (!query.message) return;
   const [badge, username] = String(query.data).split(':');
+  const edit = (text, extra = {}) =>
+    tg(env, 'editMessageText', { chat_id: query.message.chat.id, message_id: query.message.message_id, text, ...extra });
+  if (badge === 'menu') return edit(...(await screen(env, username, query.from)));
+  if (!ADMINS.includes(query.from.id)) return;
   if (!/^[a-z0-9_]{4,32}$/.test(username || '')) return;
 
   if (badge === 'none') {
@@ -79,11 +107,10 @@ async function onButton(env, query) {
     ).bind(username, badge).run();
   } else return;
 
-  await tg(env, 'editMessageText', {
-    chat_id: query.message.chat.id,
-    message_id: query.message.message_id,
-    text: badge === 'none' ? `У @${username} больше нет значка.` : `Готово: у @${username} значок «${BADGES[badge]}».`,
-  });
+  await edit(
+    badge === 'none' ? `У @${username} больше нет значка.` : `Готово: у @${username} значок «${BADGES[badge]}».`,
+    keyboard([BACK])
+  );
 }
 
 export default {
