@@ -3,6 +3,17 @@
 const ADMINS = [7429400474, 5595347043];
 const BADGES = { umbi: 'Умби', umbra: 'Амбра', phonk: 'Phonk' };
 
+// Small talk, checked in order; the first pattern that matches answers.
+const CHAT = [
+  [/^\/(start|help)/, 'Привет! Я бот значков Umbra 👋\nПришли @username, и я покажу кнопки со значками. /list покажет, у кого что есть.'],
+  [/привет|здаров|здравствуй|хай|салют|^ку(?![а-я])|hello|^hi(?![a-z])/, 'Привет-привет! 👋 Кому дать значок? Присылай @username.'],
+  [/как (дела|ты|сам|жизнь)/, 'Отлично, значки начищены ✨ А у тебя как?'],
+  [/кто ты|что ты умеешь|что умеешь/, 'Я UmbraConnect, выдаю значки Umbra: Умби, Амбра и Phonk.'],
+  [/спасибо|спс|благодар/, 'Всегда пожалуйста 🫡'],
+  [/пока|до свидания|спокойной/, 'До связи! 👋'],
+];
+const smallTalk = (text) => CHAT.find(([pattern]) => pattern.test(text.toLowerCase()))?.[1];
+
 const reply = (data, status = 200) =>
   Response.json(data, { status, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
 
@@ -29,15 +40,18 @@ async function onMessage(env, msg) {
   const chat_id = msg.chat.id;
   const send = (text, extra = {}) => tg(env, 'sendMessage', { chat_id, text, ...extra });
   if (msg.chat.type !== 'private') return;
-  if (!ADMINS.includes(msg.from.id)) return send('Значки выдаёт только админ Umbra.');
-
   const text = (msg.text || '').trim();
+  if (!ADMINS.includes(msg.from.id)) {
+    return send('Привет! Я бот значков Umbra. Выдаёт их только админ.');
+  }
   if (text === '/list') {
     const rows = await list(env);
     return send(rows.map((r) => `@${r.username}: ${BADGES[r.badge]}`).join('\n') || 'Значков пока никому не выдано.');
   }
   const match = text.match(/^(?:@|(?:https:\/\/)?t\.me\/)([a-zA-Z0-9_]{4,32})$/);
-  if (!match) return send('Пришли @username, и я покажу кнопки со значками. /list покажет, у кого что есть.');
+  if (!match) {
+    return send(smallTalk(text) || 'Я пока не такой разговорчивый 🙂 Пришли @username, чтобы выдать значок, или /list.');
+  }
 
   const username = match[1].toLowerCase();
   const button = (label, badge) => ({ text: label, callback_data: `${badge}:${username}` });
@@ -85,7 +99,8 @@ export default {
     if (!env.BOT_TOKEN) return reply({ error: 'BOT_TOKEN is not set' }, 503);
 
     // Open once after setting BOT_TOKEN: points the bot at this worker.
-    if (url.pathname === '/setup') {
+    // The bare address does it too, so the dashboard's "Visit" button is enough.
+    if (url.pathname === '/setup' || url.pathname === '/') {
       const res = await tg(env, 'setWebhook', {
         url: `${url.origin}/telegram`,
         secret_token: await hookSecret(env),
