@@ -1,0 +1,9 @@
+# Same worker as server/badges/wrangler.toml, so a Cloudflare build from the repo root also works.
+name = "umbrabadge"
+main = "server/badges/worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "umbra-badges"
+database_id = "55688fa9-e3a5-49ab-886d-124fe0d4d1a5"
