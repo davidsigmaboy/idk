@@ -74,6 +74,9 @@ async function onButton(env, query) {
 
 export default {
   async fetch(request, env) {
+    // The secret is easy to type as "Bot_token" in the dashboard, so the name's case doesn't matter.
+    const name = Object.keys(env).find((key) => key.trim().toUpperCase() === 'BOT_TOKEN');
+    env = { DB: env.DB, BOT_TOKEN: name && String(env[name]).trim() };
     const url = new URL(request.url);
 
     if (url.pathname === '/badges' && request.method === 'GET') {
