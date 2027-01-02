@@ -943,3 +943,140 @@ edit(enter, "\n                        if (!showConfirmAlert(runnable)) {\n     
      '\n                        if (!showConfirmAlert(runnable)) {\n                            app.umbra.UmbraTweaks.confirm(parentActivity, "confirm_gif", "Отправить GIF?", resourcesProvider, runnable);\n                        }\n')
 
 print("features applied")
+
+# ---- Umbra badges next to user names (who has which comes from server/badges) ----
+repo = pathlib.Path(__file__).resolve().parent.parent
+badge_url = (repo / "server/badges/url.txt").read_text().strip().rstrip("/")
+res = root / "TMessagesProj/src/main/res/drawable-nodpi"
+res.mkdir(parents=True, exist_ok=True)
+for name in ("umbi", "umbra", "phonk"):
+    (res / f"umbra_badge_{name}.png").write_bytes((repo / f"branding/badges/{name}.png").read_bytes())
+
+(java / "Badges.java").write_text("""package app.umbra;
+
+import android.graphics.drawable.Drawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ImageSpan;
+
+import org.json.JSONObject;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLRPC;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+public final class Badges {
+    private static final String URL_BASE = \"""" + badge_url + """\";
+    private static volatile Map<String, String> badges = new HashMap<>();
+    private static long loadedAt;
+
+    private Badges() {
+    }
+
+    private static synchronized void refresh() {
+        if (URL_BASE.isEmpty() || System.currentTimeMillis() - loadedAt < 300_000) {
+            return;
+        }
+        loadedAt = System.currentTimeMillis();
+        Utilities.globalQueue.postRunnable(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(URL_BASE + "/badges").openConnection();
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(10000);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                try (InputStream in = connection.getInputStream()) {
+                    byte[] buffer = new byte[4096];
+                    for (int n; (n = in.read(buffer)) > 0 && out.size() < 1_000_000; ) {
+                        out.write(buffer, 0, n);
+                    }
+                }
+                JSONObject json = new JSONObject(out.toString("UTF-8"));
+                Map<String, String> fresh = new HashMap<>();
+                for (java.util.Iterator<String> it = json.keys(); it.hasNext(); ) {
+                    String key = it.next();
+                    fresh.put(key, json.optString(key));
+                }
+                badges = fresh;
+            } catch (Exception ignore) {
+                // No network or server: keep what we had.
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        });
+    }
+
+    private static String badgeOf(TLRPC.User user) {
+        if (user.username != null) {
+            String badge = badges.get(user.username.toLowerCase(Locale.ROOT));
+            if (badge != null) {
+                return badge;
+            }
+        }
+        if (user.usernames != null) {
+            for (TLRPC.TL_username u : user.usernames) {
+                String badge = u.username == null ? null : badges.get(u.username.toLowerCase(Locale.ROOT));
+                if (badge != null) {
+                    return badge;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The name with the user's badge picture in front of it, or the name as it was. */
+    public static CharSequence decorate(CharSequence name, TLRPC.User user) {
+        refresh();
+        if (name == null || user == null) {
+            return name;
+        }
+        String badge = badgeOf(user);
+        int icon = "umbi".equals(badge) ? R.drawable.umbra_badge_umbi
+                : "umbra".equals(badge) ? R.drawable.umbra_badge_umbra
+                : "phonk".equals(badge) ? R.drawable.umbra_badge_phonk : 0;
+        if (icon == 0) {
+            return name;
+        }
+        Drawable drawable = ApplicationLoader.applicationContext.getResources().getDrawable(icon).mutate();
+        drawable.setBounds(0, 0, AndroidUtilities.dp(17), AndroidUtilities.dp(17));
+        SpannableStringBuilder result = new SpannableStringBuilder("\\uFFFC ");
+        result.setSpan(new ImageSpan(drawable, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return result.append(name);
+    }
+}
+""")
+
+UI = "TMessagesProj/src/main/java/org/telegram/ui/"
+
+# chat list
+edit(UI + "Cells/DialogCell.java",
+     "                        nameString = AndroidUtilities.escape(UserObject.getUserName(user));\n",
+     "                        nameString = app.umbra.Badges.decorate(AndroidUtilities.escape(UserObject.getUserName(user)), user);\n")
+# chat header
+edit(UI + "ChatActivity.java",
+     "avatarContainer.setTitle(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(user))), user.scam,",
+     "avatarContainer.setTitle(app.umbra.Badges.decorate(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(user))), user), user.scam,")
+# profile
+edit(UI + "ProfileActivity.java",
+     "            CharSequence newString = UserObject.getUserName(user);\n",
+     "            CharSequence newString = app.umbra.Badges.decorate(UserObject.getUserName(user), user);\n")
+# sender names in groups
+edit(UI + "Cells/ChatMessageCell.java",
+     "                nameStringFinal = Emoji.replaceEmoji(nameStringFinal, Theme.chat_namePaint.getFontMetricsInt(), false);\n            } catch (Exception ignore) {}\n",
+     "                nameStringFinal = Emoji.replaceEmoji(nameStringFinal, Theme.chat_namePaint.getFontMetricsInt(), false);\n            } catch (Exception ignore) {}\n"
+     "            TLRPC.User umbraAuthor = MessagesController.getInstance(currentAccount).getUser(messageObject.getFromChatId());\n"
+     "            if (umbraAuthor != null && currentNameString.toString().equals(UserObject.getUserName(umbraAuthor))) {\n"
+     "                nameStringFinal = app.umbra.Badges.decorate(nameStringFinal, umbraAuthor);\n"
+     "            }\n")
+print("badges:", badge_url or "no server address yet, badges stay hidden")
