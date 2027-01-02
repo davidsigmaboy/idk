@@ -14,13 +14,18 @@ async function sha256(text) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 }
 
+// ADMIN_KEY is @fmdava's, ADMIN_KEY_2 is the second admin's (optional, revocable on its own).
 async function isAdmin(request, env) {
-  if (!env.ADMIN_KEY) return false;
   const given = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
-  const [a, b] = await Promise.all([sha256(given), sha256(env.ADMIN_KEY)]);
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
+  const hash = await sha256(given);
+  for (const key of [env.ADMIN_KEY, env.ADMIN_KEY_2]) {
+    if (!key) continue;
+    const expected = await sha256(key);
+    let diff = 0;
+    for (let i = 0; i < hash.length; i++) diff |= hash[i] ^ expected[i];
+    if (diff === 0) return true;
+  }
+  return false;
 }
 
 export default {

@@ -11,6 +11,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+      ADMIN_KEY_2: ${{ secrets.ADMIN_KEY_2 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,3 +24,6 @@ jobs:
           done
       - run: npx --yes wrangler@4 deploy
       - run: printf '%s' "$ADMIN_KEY" | npx --yes wrangler@4 secret put ADMIN_KEY
+      - name: Second admin key (optional)
+        if: env.ADMIN_KEY_2 != ''
+        run: printf '%s' "$ADMIN_KEY_2" | npx --yes wrangler@4 secret put ADMIN_KEY_2
